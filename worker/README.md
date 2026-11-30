@@ -1,8 +1,9 @@
 # LaunchLatam URL scan — Level A (passive) · T-108
 
 Cloudflare Worker (plain JS module, free plan only) behind the "URL de la app" mode of the free scanner.
-**Status: branch only. Not deployed, not linked from the live site.** Launch needs: Cloudflare account (John),
-updated Terms + Privacy (proposals in `/workspace/quiposa/legal-proposals/urlscan-2026-11-16/`) and Rodrigo's OK.
+**Status: live since 2026-11-16** (approved by Rodrigo; Terms/Privacy clause 14 published the same day) at
+`https://launchlatam-urlscan.rodrixlabs-launchlatam-cloudflare.workers.dev`, Cloudflare free plan, Workers Logs/Traces/Logpush off.
+Deploy is manual (`wrangler deploy` from this folder, account ID via `CLOUDFLARE_ACCOUNT_ID`); there is no CI deploy.
 
 ## API
 `GET /scan?url=<app url>&consent=1` (also `POST /scan` with JSON or form body; the UI uses GET = no CORS preflight).
