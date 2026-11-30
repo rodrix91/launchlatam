@@ -6,6 +6,57 @@ CVE = "https://mattpalmer.io/posts/2025/05/statement-on-CVE-2025-48757/"
 NVD_CVE_48757 = "https://nvd.nist.gov/vuln/detail/CVE-2025-48757"
 
 POST_BODIES = {
+"app-lovable-es-segura": """
+<div class="report" style="margin:1.5rem 0"><p><strong>Respuesta corta:</strong> una app de Lovable puede ser segura, pero no lo es por defecto. El riesgo más documentado es Row Level Security mal configurado en Supabase (CVE-2025-48757). Antes de publicar, revisá que cada tabla tenga RLS con políticas por usuario, que la clave service_role no esté en el frontend ni en el repo y que tus webhooks verifiquen la firma.</p></div>
+<p>Lovable genera rápido una app completa con Supabase como base de datos. Lo que el agente no decide por vos es quién puede leer cada fila, dónde queda cada clave y qué avisos de pago son auténticos. Esta guía resume qué muestran las fuentes públicas sobre ese riesgo (todas consultadas el 30 de noviembre de 2026) y cómo revisar tu app en 10 minutos.</p>
+<h2>Qué muestran el CVE y los estudios de 2025–2026</h2>
+<ul>
+<li><strong>CVE-2025-48757 (NVD).</strong> La ficha describe una política insuficiente de Row Level Security en Lovable hasta el 15 de abril de 2025 que permite a atacantes remotos no autenticados leer o escribir tablas arbitrarias de la base de los sitios generados. La ficha muestra una puntuación CVSS 3.1 de 9,3 (crítica) asignada por MITRE y anota que Lovable la disputa, porque cada cliente asume la responsabilidad de proteger los datos de su app (<a href="https://nvd.nist.gov/vuln/detail/CVE-2025-48757" rel="noopener">NVD</a>).</li>
+<li><strong>Matt Palmer, que reportó el caso.</strong> Un escaneo automático del 21 de marzo de 2025 encontró 303 endpoints con RLS inadecuado en 170 de 1.645 proyectos de Lovable analizados (alrededor del 10,3%), con datos como nombres, teléfonos, claves de API y datos de pago, revisando solo las páginas de inicio (<a href="https://mattpalmer.io/posts/2025/05/statement-on-CVE-2025-48757/" rel="noopener">fuente</a>).</li>
+<li><strong>Escape.tech, apps hechas con vibe coding.</strong> Su equipo analizó más de 5.600 aplicaciones públicas (unas 4.000 de Lovable, más Base44, Create.xyz, Vibe Studio y Bolt.new) y encontró más de 2.000 vulnerabilidades, más de 400 secretos expuestos y 175 casos de datos personales expuestos, entre ellos historias clínicas, IBAN, teléfonos y correos (<a href="https://escape.tech/blog/methodology-how-we-discovered-vulnerabilities-apps-built-with-vibe-coding/" rel="noopener">metodología, publicada el 29 de octubre de 2025 y actualizada el 17 de junio de 2026</a>).</li>
+<li><strong>Veracode, código generado por IA en general.</strong> Su informe GenAI Code Security Report 2025 (actualización de octubre de 2025) evaluó código de más de 100 modelos de lenguaje en Java, JavaScript, Python y C#: el código generado introdujo fallas de seguridad riesgosas en el 45% de las pruebas (<a href="https://www.veracode.com/resources/analyst-reports/2025-genai-code-security-report/" rel="noopener">fuente</a>).</li>
+</ul>
+<p>La lectura honesta: ninguna de estas fuentes dice que Lovable sea inseguro en sí. Muestran que una app generada y publicada sin revisar la configuración suele dejar algo abierto, y que casi siempre es lo mismo: la base de datos, las claves o los pagos. Lovable lo reconoce en su documentación: antes de publicar corre chequeos automáticos que buscan, por ejemplo, tablas sin RLS, reglas que dejan entrar a cualquiera y dependencias con vulnerabilidades conocidas (<a href="https://docs.lovable.dev/features/security" rel="noopener">Lovable: Security</a>).</p>
+<h2>Los 3 riesgos típicos en una app de Lovable</h2>
+<h3>1. Tablas sin RLS o con políticas abiertas</h3>
+<p>Según Supabase, una tabla de un esquema expuesto sin RLS puede ser leída y modificada por cualquier rol que tenga permisos sobre ella; la recomendación es activar RLS en cada tabla expuesta (<a href="https://supabase.com/docs/guides/database/postgres/row-level-security" rel="noopener">documentación de RLS</a>). Una política <code>using (true)</code> sobre datos privados equivale a no tener RLS. Paso a paso en <a href="https://rodrix91.github.io/launchlatam/blog/rls-supabase-lovable/">RLS en Supabase para apps de Lovable</a>.</p>
+<h3>2. Claves anon y service_role en el lugar equivocado</h3>
+<p>La clave pública (<code>anon</code> o <code>sb_publishable_</code>) puede ir en el navegador: solo alcanza lo que RLS permita. La clave secreta (<code>service_role</code> o <code>sb_secret_</code>) elude RLS y, según Supabase, nunca debe salir de tu control (<a href="https://supabase.com/docs/guides/api/api-keys" rel="noopener">documentación de claves</a>). Si ya apareció en el frontend o en un commit, seguí <a href="https://rodrix91.github.io/launchlatam/blog/service-role-expuesta-supabase/">qué hacer en la próxima hora</a>.</p>
+<h3>3. Webhooks de pago sin verificar la firma</h3>
+<p>Si tu Edge Function activa un plan con cualquier POST que reciba, alguien puede simular un pago. Mercado Pago envía una clave secreta en el encabezado <code>x-signature</code> para validar que la notificación es auténtica (<a href="https://www.mercadopago.com.ar/developers/es/docs/your-integrations/notifications/webhooks" rel="noopener">documentación de webhooks</a>). Cómo validarla en <a href="https://rodrix91.github.io/launchlatam/blog/webhooks-mercado-pago-supabase/">Webhooks de Mercado Pago con Supabase Edge Functions</a>; la integración completa está en <a href="https://rodrix91.github.io/launchlatam/blog/mercado-pago-en-apps-lovable/">cómo cobrar con Mercado Pago en Lovable</a>.</p>
+<p>Hay más puntos (autenticación, rate limit, CORS, páginas legales); están en la <a href="https://rodrix91.github.io/launchlatam/blog/checklist-seguridad-apps-vibe-coding/">checklist de seguridad para apps hechas con IA</a>.</p>
+<h2>Cómo comprobarlo en 10 minutos</h2>
+<ol>
+<li><strong>Minutos 0–2: chequeos de Lovable.</strong> En el proyecto, abrí la vista <em>Security</em> y hacé clic en <em>Run checks</em>. Resolvé primero lo marcado como <em>Critical</em> (<a href="https://docs.lovable.dev/features/security" rel="noopener">Lovable: Security</a>).</li>
+<li><strong>Minutos 2–4: Security Advisor de Supabase.</strong> En el Dashboard de Supabase, abrí <em>Advisors → Security</em> y buscá los avisos <code>0013_rls_disabled_in_public</code> (tabla de <code>public</code> sin RLS) y <code>0008_rls_enabled_no_policy</code> (RLS activo sin políticas) (<a href="https://supabase.com/docs/guides/database/database-advisors" rel="noopener">Database Advisors</a>).</li>
+<li><strong>Minutos 4–6: políticas abiertas.</strong> En el SQL Editor, listá las tablas sin RLS y las políticas que dejan pasar todo:
+<pre><code>select c.relname as tabla_sin_rls
+from pg_class c join pg_namespace n on n.oid = c.relnamespace
+where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity;
+
+select tablename, policyname, cmd
+from pg_policies
+where schemaname = 'public' and (qual = 'true' or with_check = 'true');</code></pre>
+Cada fila del resultado es algo para revisar.</li>
+<li><strong>Minutos 6–8: claves a la vista.</strong> Abrí tu app publicada, entrá a las herramientas de desarrollo del navegador (<em>Sources</em>, buscar en todos los archivos) y buscá <code>service_role</code>, <code>sb_secret_</code> y <code>APP_USR-</code> (prefijo de los access tokens de Mercado Pago). Si alguno aparece, rotalo.</li>
+<li><strong>Minutos 8–10: el webhook.</strong> Mandale a tu función de webhook un POST sin el encabezado <code>x-signature</code>. Tiene que responder <code>401</code> y no cambiar nada en la base.</li>
+</ol>
+<p>Para los pasos 3 y 4 podés usar nuestro <a href="https://rodrix91.github.io/launchlatam/escaneo/?ref=blog-app-lovable-es-segura">escaneo gratis</a>: es un chequeo automático, no una auditoría. En el repo público o en la URL de tu app busca claves secretas expuestas (como la <code>service_role</code> o el access token de Mercado Pago) y, en modo repo, tablas de Supabase creadas sin RLS. Corre en tu navegador, sin crear cuenta, y no cambia nada en tu app.</p>
+<p>¿Querés una guía así cada semana? <a href="https://whop.com/checkout/plan_rO1ouDQJcQy2D" rel="noopener">Suscribite gratis al boletín</a>.</p>
+<h2>Fuentes</h2>
+<p>Todas consultadas el 30 de noviembre de 2026.</p>
+<ul>
+<li><a href="https://nvd.nist.gov/vuln/detail/CVE-2025-48757" rel="noopener">NVD: CVE-2025-48757</a></li>
+<li><a href="https://mattpalmer.io/posts/2025/05/statement-on-CVE-2025-48757/" rel="noopener">Matt Palmer: statement on CVE-2025-48757</a></li>
+<li><a href="https://escape.tech/blog/methodology-how-we-discovered-vulnerabilities-apps-built-with-vibe-coding/" rel="noopener">Escape: How we discovered over 2k high-impact vulnerabilities in apps built with vibe coding platforms</a></li>
+<li><a href="https://www.veracode.com/resources/analyst-reports/2025-genai-code-security-report/" rel="noopener">Veracode: 2025 GenAI Code Security Report</a></li>
+<li><a href="https://docs.lovable.dev/features/security" rel="noopener">Lovable: Security</a></li>
+<li><a href="https://supabase.com/docs/guides/database/postgres/row-level-security" rel="noopener">Supabase: Row Level Security</a></li>
+<li><a href="https://supabase.com/docs/guides/api/api-keys" rel="noopener">Supabase: API keys</a></li>
+<li><a href="https://supabase.com/docs/guides/database/database-advisors" rel="noopener">Supabase: Database Advisors</a></li>
+<li><a href="https://www.mercadopago.com.ar/developers/es/docs/your-integrations/notifications/webhooks" rel="noopener">Mercado Pago: Webhooks</a></li>
+</ul>
+""",
 "service-role-expuesta-supabase": """
 <div class="report" style="margin:1.5rem 0"><p><strong>Respuesta corta:</strong> si tu clave <code>service_role</code> (o una clave secreta <code>sb_secret_</code>) apareció en el frontend, en un repositorio o en un commit, dala por comprometida. Esa clave elude Row Level Security y da acceso completo a tu proyecto. Primero cortá la vía de filtración, después creá una clave secreta nueva en <em>Settings → API Keys</em>, actualizá el servidor y retirá la clave vieja. Si era una <code>service_role</code> heredada, también tenés que reemplazar la <code>anon</code> en el cliente: al desactivar las claves legacy se apagan las dos.</p></div>
 <p>En una app hecha con Lovable, Bolt, Cursor o Replit, la clave que va al navegador tiene que ser solo la pública (<code>anon</code> o, en proyectos nuevos, <code>sb_publishable_</code>). La de servicio es otra: según la <a href="https://supabase.com/docs/guides/getting-started/api-keys" rel="noopener">documentación de claves de Supabase</a>, elude Row Level Security y no debe salir de un servidor que controles. Si llegó al frontend o a un repo, no alcanza con borrarla del archivo. Hay que rotarla.</p>
@@ -378,6 +429,11 @@ create policy "leer la propia" on public.subscriptions
 
 # Per-article FAQ (rendered visibly on the article and as FAQPage JSON-LD). Key = slug.
 POST_FAQ = {
+"app-lovable-es-segura": [
+ ('¿Una app hecha con Lovable es segura?', 'Puede serlo, pero no por defecto. El riesgo más documentado es Row Level Security mal configurado en Supabase: el CVE-2025-48757 describe apps de Lovable cuyas tablas podían leer o escribir atacantes no autenticados, y Matt Palmer encontró 170 de 1.645 proyectos afectados. Revisá RLS en cada tabla, que la clave service_role no esté en el frontend ni en el repo y que tus webhooks validen la firma.'),
+ ('¿Lovable revisa la seguridad antes de publicar?', 'Sí, en parte. Según su documentación, al abrir el diálogo de publicación Lovable corre chequeos automáticos sobre la base de datos (por ejemplo, tablas sin RLS o reglas que dejan entrar a cualquiera) y dependencias vulnerables, y ofrece chequeos avanzados que leen el código. No reemplazan revisar tus políticas, tus claves y tus webhooks.'),
+ ('¿Cómo sé en 10 minutos si mi base de Supabase está abierta?', "Corré Run checks en la vista Security de Lovable, mirá en Supabase Advisors los avisos 0013_rls_disabled_in_public y 0008_rls_enabled_no_policy, consultá pg_policies buscando políticas con qual o with_check = 'true', buscá service_role y sb_secret_ en el JavaScript de tu app y probá que tu webhook responda 401 sin x-signature."),
+],
 "app-feito-com-ia-e-seguro": [
  ("Um app feito com IA é seguro?", "Pode ser, mas não por padrão. Uma política insuficiente de Row Level Security em apps gerados com o Lovable pode deixar tabelas do banco legíveis ou graváveis por atacantes não autenticados (CVE-2025-48757). Antes de lançar, confira RLS, chaves service_role fora do frontend, segredos fora do repositório, webhooks com x-signature validado, autenticação, rate limit, CORS, dependências, LGPD e backups."),
  ("A chave anon do Supabase pode ficar no frontend?", "Sim. A chave anon ou sb_publishable_ é pública por design e só alcança o que o Row Level Security permitir. A service_role ou sb_secret_ contorna o RLS e nunca deve ir para o navegador, para um app distribuído nem para o repositório."),
