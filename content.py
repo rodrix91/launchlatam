@@ -3,6 +3,7 @@ B = "https://rodrix91.github.io/launchlatam"
 MAIL = "rodrixlabs@mail.grokbot.com"
 SYM = "https://www.symbioticsec.ai/blog/we-scanned-1-072-vibe-coded-apps-98-had-security-flaws"
 CVE = "https://mattpalmer.io/posts/2025/05/statement-on-CVE-2025-48757/"
+NVD_CVE_48757 = "https://nvd.nist.gov/vuln/detail/CVE-2025-48757"
 
 POST_BODIES = {
 "service-role-expuesta-supabase": """
@@ -108,7 +109,7 @@ Authorization: Bearer &lt;MP_ACCESS_TOKEN&gt;</code></pre>
 <div class="report" style="margin:1.5rem 0"><p><strong>Resposta curta:</strong> um app feito com IA (Lovable, Bolt, Cursor, Replit) pode ser seguro, mas não é seguro por padrão. Antes de lançar no Brasil, confira pelo menos 10 pontos: RLS ativado em todas as tabelas do Supabase, nenhuma chave <code>service_role</code>/<code>sb_secret_</code> no frontend ou no repositório, segredos fora do código, webhooks do Mercado Pago com <code>x-signature</code> validado, autenticação e limites de taxa, CORS e cabeçalhos HTTP, dependências atualizadas, o mínimo da LGPD e backups com logs.</p></div>
 <h2>Por que a pergunta faz sentido: os dados</h2>
 <ul>
-<li>A Sentris escaneou 2.144 repositórios públicos de Supabase feitos com ferramentas de IA (agosto de 2026): 40,6% tinham uma exposição crítica confirmada, contra 24,9% de um grupo de controle sem IA. Nos repositórios do Lovable, a cifra foi 57,9% (<a href="https://sentris.dev/blog/we-scanned-2000-ai-built-supabase-apps" rel="noopener">fonte</a>).</li>
+<li>Uma política insuficiente de Row Level Security em apps gerados com o Lovable permite que atacantes remotos não autenticados leiam ou gravem tabelas do banco de dados, um problema registrado como CVE-2025-48757 (<a href="https://nvd.nist.gov/vuln/detail/CVE-2025-48757" rel="noopener">NVD</a>).</li>
 <li>Em 2025, Matt Palmer encontrou 170 de 1.645 apps do Lovable com dados expostos por falta de RLS, o caso registrado como CVE-2025-48757 (<a href="https://mattpalmer.io/posts/2025/05/statement-on-CVE-2025-48757/" rel="noopener">fonte</a>).</li>
 </ul>
 <p>O problema raramente é a ferramenta em si. É a configuração que ninguém revisou antes de colocar o app no ar. As 10 verificações abaixo são as que mais pesam num app com Supabase e pagamentos via Pix ou Mercado Pago.</p>
@@ -215,7 +216,7 @@ Deno.serve(async (req) =&gt; {
 <div class="report" style="margin:1.5rem 0"><p><strong>Respuesta corta:</strong> en una app de Lovable con Supabase, la clave pública que va en el navegador (<code>anon</code> o, en proyectos nuevos, <code>sb_publishable_</code>) es pública por diseño. Lo único que impide que cualquiera lea o modifique tus tablas es Row Level Security (RLS). Revisá que cada tabla del esquema <code>public</code> tenga RLS activado, una política por operación filtrada por <code>auth.uid()</code> y ninguna política <code>using (true)</code> sobre datos privados.</p></div>
 <h2>Por qué importa: los datos</h2>
 <ul>
-<li>Sentris escaneó 2.144 repositorios públicos de Supabase hechos con herramientas de IA (agosto de 2026): el 40,6% tenía una exposición crítica confirmada, contra el 24,9% de un grupo de control sin IA. En los repos de Lovable la cifra fue 57,9% (<a href="https://sentris.dev/blog/we-scanned-2000-ai-built-supabase-apps" rel="noopener">fuente</a>).</li>
+<li>Una política insuficiente de Row Level Security en apps generadas con Lovable permite a atacantes remotos no autenticados leer o escribir tablas de la base, un problema registrado como CVE-2025-48757 (<a href="{NVD_CVE_48757}" rel="noopener">NVD</a>).</li>
 <li>En 2025, Matt Palmer encontró 170 de 1.645 apps de Lovable con datos expuestos por falta de RLS, el caso registrado como CVE-2025-48757 (<a href="{CVE}" rel="noopener">fuente</a>).</li>
 <li>UpGuard explica la causa: Supabase activa RLS por defecto en las tablas creadas desde el Table Editor, pero no en las que se crean por API o SQL, que es como trabajan los agentes de código (<a href="https://www.upguard.com/blog/everything-everywhere-systemic-data-exposure-in-supabase-apps" rel="noopener">fuente</a>).</li>
 </ul>
@@ -280,7 +281,7 @@ create policy "borrar mi perfil" on public.perfiles
 <ul>
 <li><a href="https://supabase.com/docs/guides/database/postgres/row-level-security" rel="noopener">Supabase: Row Level Security</a></li>
 <li><a href="https://docs.lovable.dev/features/security" rel="noopener">Lovable: Security overview</a></li>
-<li><a href="https://sentris.dev/blog/we-scanned-2000-ai-built-supabase-apps" rel="noopener">Sentris: We scanned 2,144 AI-built Supabase repos</a></li>
+<li><a href="{NVD_CVE_48757}" rel="noopener">NVD: CVE-2025-48757</a></li>
 <li><a href="https://www.upguard.com/blog/everything-everywhere-systemic-data-exposure-in-supabase-apps" rel="noopener">UpGuard: systemic data exposure in Supabase apps</a></li>
 <li><a href="{CVE}" rel="noopener">Matt Palmer: statement on CVE-2025-48757</a></li>
 </ul>
@@ -378,7 +379,7 @@ create policy "leer la propia" on public.subscriptions
 # Per-article FAQ (rendered visibly on the article and as FAQPage JSON-LD). Key = slug.
 POST_FAQ = {
 "app-feito-com-ia-e-seguro": [
- ("Um app feito com IA é seguro?", "Pode ser, mas não por padrão. A Sentris encontrou exposição crítica em 40,6% de 2.144 repositórios públicos de Supabase feitos com IA (57,9% nos do Lovable). Antes de lançar, confira RLS, chaves service_role fora do frontend, segredos fora do repositório, webhooks com x-signature validado, autenticação, rate limit, CORS, dependências, LGPD e backups."),
+ ("Um app feito com IA é seguro?", "Pode ser, mas não por padrão. Uma política insuficiente de Row Level Security em apps gerados com o Lovable pode deixar tabelas do banco legíveis ou graváveis por atacantes não autenticados (CVE-2025-48757). Antes de lançar, confira RLS, chaves service_role fora do frontend, segredos fora do repositório, webhooks com x-signature validado, autenticação, rate limit, CORS, dependências, LGPD e backups."),
  ("A chave anon do Supabase pode ficar no frontend?", "Sim. A chave anon ou sb_publishable_ é pública por design e só alcança o que o Row Level Security permitir. A service_role ou sb_secret_ contorna o RLS e nunca deve ir para o navegador, para um app distribuído nem para o repositório."),
  ("O que a LGPD exige no mínimo de um app recém-lançado?", "Medidas de segurança técnicas e administrativas (art. 46), informações claras sobre o tratamento (art. 9º), atendimento aos direitos do titular (art. 18) e comunicação de incidentes relevantes à ANPD e aos titulares (art. 48), em 3 dias úteis segundo a Resolução CD/ANPD nº 15/2024."),
 ],
