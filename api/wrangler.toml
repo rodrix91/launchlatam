@@ -1,0 +1,46 @@
+# LaunchLatam API (v1): leads, post-purchase order intake, catalog and agent admin, on Cloudflare Workers + D1 (free plan).
+# No account_id in the repo: deploy with CLOUDFLARE_ACCOUNT_ID set (see api/README.md).
+# Observability/logs MUST stay off (privacy policy: we do not log requests).
+name = "launchlatam-api"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+preview_urls = false
+
+[observability]
+enabled = false
+
+[observability.logs]
+enabled = false
+
+[vars]
+ALLOWED_ORIGINS = "https://rodrix91.github.io"
+# Public forms that store personal data stay OFF until Rodrigo approves the privacy/terms diff
+# (quiposa/legal-proposals/2026-11-30-plataforma/). "1" = enabled.
+FEATURE_LEADS = "0"
+FEATURE_ORDER_INTAKE = "0"
+# Agents may record real (non-TEST) orders via /admin only after the same approval.
+STORE_CUSTOMER_DATA = "0"
+# Optional Cloudflare Turnstile (free). Site key is public; the secret goes in `wrangler secret put TURNSTILE_SECRET`.
+TURNSTILE_SITEKEY = ""
+# Version of the privacy text the consent checkbox refers to (stored with each lead/order).
+CONSENT_VERSION = "pending-approval"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "launchlatam-db"
+database_id = "f1c1df93-4517-4835-b561-1782d290bb13"
+migrations_dir = "migrations"
+
+# Workers Rate Limiting API (free). Keys (client IP) live only in Cloudflare's counters, never in D1.
+[[ratelimits]]
+name = "RL_PUBLIC"
+namespace_id = "1101"
+simple = { limit = 5, period = 60 }
+
+[[ratelimits]]
+name = "RL_ADMIN"
+namespace_id = "1102"
+simple = { limit = 60, period = 60 }
+
+# Secrets (never committed): ADMIN_TOKEN (required for /admin/*), TURNSTILE_SECRET (optional).

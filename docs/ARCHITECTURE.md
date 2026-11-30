@@ -1,12 +1,13 @@
-# LaunchLatam — architecture and operations (as of 2026-11-30)
+# LaunchLatam — architecture and operations (as of 2026-11-30, platform v1)
 
 This is a factual map of what exists today. It is not a roadmap. Verified live on 2026-11-30 (America/La_Paz).
 
 ## What LaunchLatam is today
 
 A static marketing + content site, a free scanner (browser-side repo scan + a serverless URL scan),
-and hosted checkout links. The paid service (Fix Pack, Launch, maintenance) is delivered by people/agents
-working on the customer's repository via GitHub pull requests. There is no own backend, database or user accounts.
+hosted checkout links, and (since 2026-11-30) an own API + database (`api/`, Cloudflare Worker + D1) for the
+service catalog, post-purchase order intake, post-scan lead capture and agent order management. The paid service
+is delivered by agents working on the customer's repository via GitHub pull requests. There are no user accounts.
 
 ```
 visitor ──HTTPS──> GitHub Pages (gh-pages branch, static HTML/CSS/JS, ES / PT / EN)
@@ -14,7 +15,10 @@ visitor ──HTTPS──> GitHub Pages (gh-pages branch, static HTML/CSS/JS, ES
    │                       ├─ repo mode ──> api.github.com + raw.githubusercontent.com (public repos only, runs in the browser)
    │                       └─ URL mode ───> Cloudflare Worker /scan (passive, consent=1, Origin-locked, rate-limited)
    ├─ analytics ──> GoatCounter (cookieless page views + custom events)
-   └─ "Comprar" ──> whop.com/checkout/plan_* (payment, receipt, customer record, newsletter opt-in)
+   ├─ "Comprar" ──> whop.com/checkout/plan_* (payment, receipt, customer record, newsletter opt-in)
+   └─ forms.js ──> Cloudflare Worker launchlatam-api (/config, /catalog, /order-intake, /lead) ──> D1 launchlatam-db
+                         ▲
+agents ── ops/admin.py ──┘ (/admin/*, bearer token)
 ```
 
 ## Components
@@ -25,6 +29,9 @@ visitor ──HTTPS──> GitHub Pages (gh-pages branch, static HTML/CSS/JS, ES
 | Hosting | GitHub Pages, branch `gh-pages` | Served at `https://rodrix91.github.io/launchlatam/`, HTTPS enforced. Published by `./deploy.sh` (force-push of `site/`). |
 | Repo scanner | `site/assets/scan.js` | Client-side only; no secrets; GitHub unauthenticated API (60 requests/hour per visitor IP). |
 | URL scanner | `worker/` (Cloudflare Worker `launchlatam-urlscan`) | Free plan. SSRF guard, DoH private-IP check, 10 scans/IP and 6/domain per 10 min (in-memory Durable Object), no storage, no logs. |
+| API + database | `api/` (Worker `launchlatam-api`, D1 `launchlatam-db`) | Free plan. Tables services, orders, leads, events. Public forms flag-gated (off until the privacy update). See `api/README.md`. |
+| Ops CLI | `ops/admin.py`, `docs/OPERATIONS.md` | Agents list/update orders and leads; stdlib only. |
+| Order intake page | `/pedido/`, `/pt/pedido/`, `/en/order/` | Next steps + intake form (hidden until `FEATURE_ORDER_INTAKE=1`). Linked from `/gracias/`; ready to be Whop's post-checkout redirect. noindex. |
 | Checkout | Whop (7 plans, IDs in `W` in build.py) | Fix Pack USD 29, Launch 149/299/499, maintenance 29/79 per month, free newsletter. Checkout asks for the app/repo URL. |
 | Post-purchase page | `site/gracias/` | Tells the buyer the team writes within 24 business hours from the contact mailbox to request read access to the repo. |
 | Analytics | GoatCounter (`GOATCOUNTER` in build.py) | No cookies. CSP allows only `gc.zgo.at` and `*.goatcounter.com`. |
@@ -32,7 +39,8 @@ visitor ──HTTPS──> GitHub Pages (gh-pages branch, static HTML/CSS/JS, ES
 
 ## Data: what is stored where
 
-- This repo / the site: no customer data, no database.
+- This repo / the site: no customer data.
+- D1 (`launchlatam-db`, Cloudflare ENAM): catalog; orders/leads only after the privacy update is approved (until then only TEST rows, deleted after QA); events with ids only.
 - Repo scan: runs in the visitor's browser; nothing is sent to LaunchLatam.
 - URL scan: the target URL and fetched public files exist only in Worker memory during the request.
 - Whop: buyer name, email, payment, the app/repo URL entered at checkout, newsletter sign-ups.
@@ -50,11 +58,12 @@ visitor ──HTTPS──> GitHub Pages (gh-pages branch, static HTML/CSS/JS, ES
 
 - Site: `./deploy.sh` (needs push rights to this repo). Rollback: `git revert` on `main`, then `./deploy.sh`.
 - Worker: `cd worker && npx wrangler deploy` with `CLOUDFLARE_ACCOUNT_ID` set (no account ID is committed).
+- API: `cd api && /workspace/quiposa/tools/wr.sh deploy` (pins the LaunchLatam account; see `api/README.md`).
 
 ## Known gaps (2026-11-30)
 
 - Root `robots.txt` at `https://rodrix91.github.io/robots.txt` is 404, so Lighthouse SEO is 92. Fixed only by a custom domain or a user-site repo.
 - No custom domain; the Worker lives on `workers.dev`.
-- No automatic sale notification (no Whop webhook endpoint); order intake depends on someone checking Whop.
-- `main` has no branch protection; CI runs but does not block direct pushes.
+- No automatic sale notification (no Whop webhook endpoint yet); the API is ready to add `/webhooks/whop` once the seller decision is made. Until the intake form is enabled, order intake depends on someone checking Whop.
+- `main` protection blocks force-pushes and deletion only; CI runs but does not block direct pushes.
 - `worker/test/worker.test.mjs` expects `https://xn--tienda-n3a.com/` to be rejected. It passes on Node 22 (CI) but fails on Node 24, whose URL parser accepts that label. Pin Node 22 locally or adjust the test after review.

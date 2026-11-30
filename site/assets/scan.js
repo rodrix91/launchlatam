@@ -109,6 +109,10 @@ async function scan(repo,out,status){
  return {f:f,n:n,repo:repo.o+"/"+repo.r,mode:"repo"};
 }
 // T-101: cookie-less GoatCounter events (no-op if analytics disabled). Only coarse buckets, never repo names/URLs/findings.
+// Platform v1: after a result, load forms.js (lead capture). It asks the API /config and renders nothing while the lead form flag is off.
+var LLAPI=document.querySelector('meta[name="ll-api"]'),formsLoaded=0;
+function leadHook(out,target,sc){if(!LLAPI)return;try{out.setAttribute("data-lead-target",String(target||"").slice(0,300));out.setAttribute("data-lead-score",String(sc));out.setAttribute("data-lead-ref",REF||"scan")}catch(e){}
+ if(formsLoaded){document.dispatchEvent(new CustomEvent("ll:result",{detail:{out:out}}));return}formsLoaded=1;var s=document.createElement("script");s.src=LLAPI.getAttribute("data-forms");s.onload=function(){document.dispatchEvent(new CustomEvent("ll:result",{detail:{out:out}}))};document.head.appendChild(s)}
 function gcEvent(name){try{if(window.goatcounter&&window.goatcounter.count)window.goatcounter.count({path:name,title:name,event:true})}catch(e){}}
 function gcRef(name){if(REF)gcEvent(name+"/"+REF)}
 function bucket(sc){return sc>=80?"80-100":sc>=50?"50-79":"0-49"}
@@ -232,7 +236,7 @@ function init(){
  form.addEventListener("submit",async function(e){e.preventDefault();var repo=parse(form.repo.value);
   if(!repo){status.textContent=T.bad;return}
   btn.disabled=true;status.textContent=T.run+"…";out.hidden=true;stopRetry();gcEvent("scan_run");gcRef("scan_run");
-  try{var r=await scan(repo,out,status);status.textContent="";gcEvent("scan_result/"+bucket(render(r,out)))}
+  try{var r=await scan(repo,out,status);status.textContent="";var sc0=render(r,out);gcEvent("scan_result/"+bucket(sc0));leadHook(out,form.repo.value.trim(),sc0)}
   catch(err){var rl=isRL(err);recover(rl?"rate_limited":"not_found",rl&&err.reset,out,status);gcEvent("scan_result/"+(rl?"rate_limited":"not_found"))}
   finally{btn.disabled=false}
  });}
@@ -247,7 +251,7 @@ function init(){
    if(!ucb.checked){ust.textContent=T.uConsent;ucb.focus();return}
    ubtn.disabled=true;ust.textContent=T.uRun+"…";uout.hidden=true;gcEvent("url_scan_run");gcRef("url_scan_run");
    try{var j=await urlScan(worker,v);
-    if(j&&j.ok){ust.textContent="";gcEvent("url_scan_result/"+bucket(render(urlResult(j),uout,{files:T.uJs,note:T.uNote,pref:"url_"})))}
+    if(j&&j.ok){ust.textContent="";var sc1=render(urlResult(j),uout,{files:T.uJs,note:T.uNote,pref:"url_"});gcEvent("url_scan_result/"+bucket(sc1));leadHook(uout,v,sc1)}
     else{var k=urlErrKind(j&&j.error);urlRecover(k,uout,ust);gcEvent("url_scan_result/"+k)}}
    finally{ubtn.disabled=false}
   });

@@ -2,3 +2,8 @@ tools/node_modules/
 tools/package-lock.json
 *.log
 __pycache__/
+api/.wrangler/
+worker/.wrangler/
+**/node_modules/
+.dev.vars
+*.secret

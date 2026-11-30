@@ -30,6 +30,9 @@ GC_CONNECT = GC_IMG = " https://*.goatcounter.com" if GOATCOUNTER else ""
 # Only set it (env URLSCAN_WORKER) for local QA builds until Terms/Privacy are updated and Rodrigo approves.
 URLSCAN_WORKER = os.environ.get("URLSCAN_WORKER", "https://launchlatam-urlscan.rodrixlabs-launchlatam-cloudflare.workers.dev").rstrip("/")
 URLSCAN_CONNECT = (" " + URLSCAN_WORKER) if URLSCAN_WORKER else ""
+# Platform v1 API (Cloudflare Worker + D1, see api/). Pages with a scan form or the order intake form may call it.
+API = os.environ.get("API_ORIGIN", "https://launchlatam-api.rodrixlabs-launchlatam-cloudflare.workers.dev").rstrip("/")
+PRIV_PATH = {"es": "/privacidad/", "pt": "/pt/privacidade/", "en": "/en/privacy/"}
 GC_TAG = f'<script data-goatcounter="https://{GOATCOUNTER}.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>' if GOATCOUNTER else ""
 LOCALES = {"es": ("es-419", "/"), "pt": ("pt-BR", "/pt/"), "en": ("en", "/en/")}
 
@@ -57,21 +60,25 @@ def page(lang, path, title, desc, body, alts=None, schema=None, dock=None, og=No
     nav_lbl={"es":"Principal","pt":"Principal","en":"Main"}[lang]
     dock_html = f'<nav class="dock" aria-label="{nav_lbl}">' + "".join(items) + '</nav>'
     uc = URLSCAN_CONNECT if 'id="url-form"' in body else ""  # T-108: worker origin only on pages with the URL form
+    use_api = bool(API) and ('id="scan-form"' in body or 'id="intake-form"' in body)
+    ac = (" " + API) if use_api else ""
+    api_meta = f'<meta name="ll-api" content="{API}" data-forms="{BASE}/assets/forms.js" data-privacy="{BASE}{PRIV_PATH[lang]}">' if use_api else ""
+    fjs = f'<script src="{BASE}/assets/forms.js" defer></script>' if 'id="intake-form"' in body else ""
     # T-110: blog pages with the embedded scan box load a tiny loader; scan.js is fetched lazily (near the box / on interaction).
     sjs = "scan-lazy.js" if "data-lazy-scan" in body else "scan.js"
 
     return f'''<!doctype html><html lang="{hl}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{html.escape(title)}</title><meta name="description" content="{html.escape(desc)}">
 <link rel="canonical" href="{url}">{alt_links}
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-PLACEHOLDER'{GC_SCRIPT}; style-src 'self' 'unsafe-inline'; img-src 'self' data:{GC_IMG}; font-src 'self'; connect-src https://api.github.com https://raw.githubusercontent.com{GC_CONNECT}{uc}; form-action 'self'; base-uri 'self'; object-src 'none'; upgrade-insecure-requests">
-<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-PLACEHOLDER'{GC_SCRIPT}; style-src 'self' 'unsafe-inline'; img-src 'self' data:{GC_IMG}; font-src 'self'; connect-src https://api.github.com https://raw.githubusercontent.com{GC_CONNECT}{uc}{ac}; form-action 'self'; base-uri 'self'; object-src 'none'; upgrade-insecure-requests">
+<meta name="referrer" content="strict-origin-when-cross-origin">{api_meta}
 <meta name="google-site-verification" content="ZtPoEPg8NinMyCsJ78acEyxd46AO3bJxT2z6dfDGVHA" />
 <meta name="theme-color" content="#1E1412"><link rel="icon" href="{BASE}/assets/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="{BASE}/fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{BASE}/assets/site.css">
 <meta property="og:type" content="website"><meta property="og:site_name" content="LaunchLatam"><meta property="og:title" content="{html.escape(title)}"><meta property="og:description" content="{html.escape(desc)}"><meta property="og:url" content="{url}"><meta property="og:image" content="{ogi}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:locale" content="{hl.replace('-','_')}">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="{ogi}">
-{sch}<script src="{BASE}/assets/{sjs}" defer></script>{GC_TAG}</head><body>
+{sch}<script src="{BASE}/assets/{sjs}" defer></script>{fjs}{GC_TAG}</head><body>
 <a class="skip" href="#main">{ {"es":"Saltar al contenido","pt":"Pular para o conteúdo","en":"Skip to content"}[lang] }</a>
 <header class="wrap mast"><a class="brand" href="{BASE}{home}">{LOGO}<span>LaunchLatam</span></a><div class="lang" aria-label="Idioma / Language">{langs}</div></header>
 <main id="main">{body}</main>{FOOT[lang]}{dock_html}</body></html>'''
@@ -471,7 +478,47 @@ for doc, alts in LEGAL_DOCS:
         title, inner = legal_html(doc, lang)
         desc = {"es": f"{title} de LaunchLatam (Quiposa).", "pt": f"{title} da LaunchLatam (Quiposa).", "en": f"LaunchLatam (Quiposa) {title}."}[lang]
         write(path, prose_page(lang, path, title+" · LaunchLatam", desc, inner, alts)); urls.append((path, "0.3", alts))
-write("/gracias/", page("es","/gracias/","Gracias por tu compra · LaunchLatam","Próximos pasos después de tu compra en LaunchLatam.", f'<div class="wrap prose" style="padding:3rem 0 5rem"><p class="mono">Pedido recibido</p><h1>Listo. Tu app ya está en la fila.</h1><p>Recibirás un correo de Whop con tu recibo. En las próximas 24 horas hábiles te escribimos desde <a href="mailto:{MAIL}">{MAIL}</a> para pedirte acceso de lectura al repositorio (como colaborador en GitHub, nunca con contraseñas).</p><p>Mientras tanto: no compartas tu clave <code>service_role</code> con nadie, ni con nosotros.</p><p><a class="btn p" href="{BASE}/">Volver al inicio</a></p></div>'))
+write("/gracias/", page("es","/gracias/","Gracias por tu compra · LaunchLatam","Próximos pasos después de tu compra en LaunchLatam.", f'<div class="wrap prose" style="padding:3rem 0 5rem"><p class="mono">Pedido recibido</p><h1>Listo. Tu app ya está en la fila.</h1><p>Recibirás un correo de Whop con tu recibo. En las próximas 24 horas hábiles te escribimos desde <a href="mailto:{MAIL}">{MAIL}</a> para pedirte acceso de lectura al repositorio (como colaborador en GitHub, nunca con contraseñas).</p><p>Mientras tanto: no compartas tu clave <code>service_role</code> con nadie, ni con nosotros.</p><p><a class="btn p" href="{BASE}/pedido/">Ver los próximos pasos</a> <a class="btn s" href="{BASE}/">Volver al inicio</a></p></div>'))
+# Platform v1: post-purchase order intake (ready to be the Whop redirect later). Not in the sitemap (noindex).
+# The form is deployed but hidden: forms.js shows it only when the API flag FEATURE_ORDER_INTAKE=1 (after the privacy diff is approved).
+PEDIDO = {"es": "/pedido/", "pt": "/pt/pedido/", "en": "/en/order/"}
+PT = {
+ "es": dict(t="Después de tu compra · LaunchLatam", d="Próximos pasos después de comprar en LaunchLatam.", k="Después de tu compra", h="Tu pedido, paso a paso",
+   s=["Whop te envía el recibo por email.", f'En las próximas 24 horas hábiles te escribimos desde <a href="mailto:{MAIL}">{MAIL}</a> para pedirte acceso de lectura al repositorio (como colaborador en GitHub, nunca con contraseñas).', "Te entregamos los cambios como pull request: revisás cada uno y nada se aplica sin tu OK."],
+   off=f'¿Querés acelerar? Respondé el correo del recibo de Whop o escribinos a <a href="mailto:{MAIL}">{MAIL}</a> con tu número de pedido y el link de tu repo o app.',
+   fh="Completá tu pedido", oid="Número de pedido de Whop", oidh="Está en el recibo que te llegó por email.", em="Email de la compra", pl="Producto", tg="Repositorio de GitHub o URL de la app", tgp="usuario/mi-app o https://mi-app.com", nt="Notas (opcional)", ntp="Algo que debamos saber: stack, país, urgencia…",
+   cons="Acepto que LaunchLatam guarde estos datos para gestionar mi pedido, según la ", priv="Política de privacidad", btn="Enviar pedido", warn="No compartas contraseñas ni la clave service_role."),
+ "pt": dict(t="Depois da sua compra · LaunchLatam", d="Próximos passos depois de comprar na LaunchLatam.", k="Depois da sua compra", h="Seu pedido, passo a passo",
+   s=["A Whop envia o recibo por email.", f'Nas próximas 24 horas úteis escrevemos de <a href="mailto:{MAIL}">{MAIL}</a> para pedir acesso de leitura ao repositório (como colaborador no GitHub, nunca com senhas).', "Entregamos as mudanças como pull request: você revisa cada uma e nada é aplicado sem o seu OK."],
+   off=f'Quer agilizar? Responda o email do recibo da Whop ou escreva para <a href="mailto:{MAIL}">{MAIL}</a> com o número do pedido e o link do seu repo ou app.',
+   fh="Complete seu pedido", oid="Número do pedido na Whop", oidh="Está no recibo que chegou por email.", em="Email da compra", pl="Produto", tg="Repositório do GitHub ou URL do app", tgp="usuario/meu-app ou https://meu-app.com", nt="Notas (opcional)", ntp="Algo que devamos saber: stack, país, urgência…",
+   cons="Aceito que a LaunchLatam guarde estes dados para gerenciar meu pedido, conforme a ", priv="Política de privacidade", btn="Enviar pedido", warn="Não compartilhe senhas nem a chave service_role."),
+ "en": dict(t="After your purchase · LaunchLatam", d="Next steps after buying from LaunchLatam.", k="After your purchase", h="Your order, step by step",
+   s=["Whop emails you the receipt.", f'Within 24 business hours we write from <a href="mailto:{MAIL}">{MAIL}</a> to request read access to the repository (as a GitHub collaborator, never with passwords).', "We deliver changes as a pull request: you review each one and nothing ships without your OK."],
+   off=f'Want to speed things up? Reply to the Whop receipt email or write to <a href="mailto:{MAIL}">{MAIL}</a> with your order number and the link to your repo or app.',
+   fh="Complete your order", oid="Whop order number", oidh="It's on the receipt we emailed you.", em="Purchase email", pl="Product", tg="GitHub repository or app URL", tgp="user/my-app or https://my-app.com", nt="Notes (optional)", ntp="Anything we should know: stack, country, urgency…",
+   cons="I agree that LaunchLatam stores this data to handle my order, under the ", priv="Privacy Policy", btn="Send order", warn="Don't share passwords or the service_role key."),
+}
+def plan_options(lang):
+    c = C[lang]; per = {"es": " / mes", "pt": " / mês", "en": " / month"}[lang]
+    t = {x[4]: (x[0], x[1], "") for x in c["tiers"]}; t[c["ess"][3]] = (c["ess"][0], c["ess"][1], "")
+    for sname, sprice, _d, key in c["subs"]: t[key] = (sname, sprice, per)
+    return "".join(f'<option value="{k}">{html.escape(t[k][0])} · USD {t[k][1]}{t[k][2]}</option>' for k in ("fix", "l149", "l299", "l499", "m29", "m79") if k in t)
+for lang, path in PEDIDO.items():
+    x = PT[lang]
+    steps = "".join(f"<li>{st}</li>" for st in x["s"])
+    form = (f'<form id="intake-form" class="field" hidden novalidate style="max-width:640px;margin-top:2rem"><h2>{x["fh"]}</h2>'
+            f'<label for="i-oid">{x["oid"]}</label><input id="i-oid" name="order_id" required maxlength="64" autocomplete="off" spellcheck="false"><p class="muted">{x["oidh"]}</p>'
+            f'<label for="i-em">{x["em"]}</label><input id="i-em" name="email" type="email" required maxlength="254" autocomplete="email">'
+            f'<label for="i-pl">{x["pl"]}</label><select id="i-pl" name="plan" required>{plan_options(lang)}</select>'
+            f'<label for="i-tg">{x["tg"]}</label><input id="i-tg" name="target" required maxlength="300" inputmode="url" autocomplete="off" spellcheck="false" placeholder="{x["tgp"]}">'
+            f'<label for="i-nt">{x["nt"]}</label><textarea id="i-nt" name="notes" maxlength="1000" rows="3" placeholder="{x["ntp"]}"></textarea>'
+            f'<div aria-hidden="true" style="position:absolute;left:-9999px"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>'
+            f'<label class="consent"><input type="checkbox" name="consent" value="1" required> <span>{x["cons"]}<a href="{BASE}{PRIV_PATH[lang]}">{x["priv"]}</a>.</span></label>'
+            f'<p class="muted">{x["warn"]}</p><p><button class="btn p" type="submit">{x["btn"]}</button></p><p id="intake-status" role="status" aria-live="polite" class="mono"></p></form>')
+    body = (f'<div class="wrap prose" style="padding:3rem 0 5rem"><p class="mono">{x["k"]}</p><h1>{x["h"]}</h1><ol>{steps}</ol>'
+            f'<p id="intake-off">{x["off"]}</p>{form}<p style="margin-top:2rem"><a class="btn s" href="{BASE}{LOCALES[lang][1]}">{ {"es":"Volver al inicio","pt":"Voltar ao início","en":"Back to home"}[lang] }</a></p></div>')
+    write(path, page(lang, path, x["t"], x["d"], body, PEDIDO).replace('<meta name="description"', '<meta name="robots" content="noindex"><meta name="description"', 1))
 open(os.path.join(ROOT,"404.html"),"w").write(page("es","/404.html","Página no encontrada · LaunchLatam","Esta página no existe.", f'<div class="wrap prose" style="padding:4rem 0 6rem"><p class="mono">Error 404</p><h1>Esta ruta no pasó la aduana.</h1><p>La página que buscás no existe o cambió de lugar.</p><p><a class="btn p" href="{BASE}/">Ir al inicio</a> <a class="btn s" href="{BASE}/escaneo/">Escaneo gratis</a></p></div>').replace('<meta name="description"','<meta name="robots" content="noindex"><meta name="description"'))
 # sitemap / robots / llms
 # Keep lastmod from the previous sitemap when the page body did not change.

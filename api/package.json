@@ -1,0 +1,10 @@
+{
+  "name": "launchlatam-api",
+  "private": true,
+  "type": "module",
+  "description": "LaunchLatam API v1 - Cloudflare Worker + D1, free plan",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}
