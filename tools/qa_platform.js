@@ -1,11 +1,12 @@
 // Platform v1 QA (order intake + lead capture). Usage:
 //   node qa_platform.js live              -> real site + real API: flags off => forms hidden, nothing posted
 //   node qa_platform.js local             -> local site/ under the real origin + real API (/config only)
-//   API_PROXY=http://127.0.0.1:8787 node qa_platform.js local-on
+//   OUT=/tmp/site-on FEATURE_LEADS=1 FEATURE_ORDER_INTAKE=1 python3 build.py, then
+//   SITE_DIR=/tmp/site-on API_PROXY=http://127.0.0.1:8787 node qa_platform.js local-on
 //                                         -> local site + API requests proxied to `wrangler dev` with flags on (TEST rows, local D1)
 // GoatCounter is stubbed so QA never pollutes analytics.
 const { chromium } = require('playwright'); const fs = require('fs'); const path = require('path');
-const MODE = process.argv[2] || 'local'; const BASE = 'https://rodrix91.github.io/launchlatam'; const SITE = path.join(__dirname, '..', 'site');
+const MODE = process.argv[2] || 'local'; const BASE = 'https://rodrix91.github.io/launchlatam'; const SITE = process.env.SITE_DIR || path.join(__dirname, '..', 'site');
 const API = 'https://launchlatam-api.rodrixlabs-launchlatam-cloudflare.workers.dev'; const PROXY = process.env.API_PROXY;
 const MIME = { html: 'text/html; charset=utf-8', js: 'application/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', xml: 'application/xml', json: 'application/json', woff2: 'font/woff2' };
 const res = []; const ok = (n, p, i = '') => { res.push(p); console.log((p ? 'PASS' : 'FAIL'), n, i); };

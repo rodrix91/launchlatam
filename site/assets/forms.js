@@ -1,5 +1,6 @@
 // LaunchLatam platform v1 forms: post-scan lead capture and post-purchase order intake.
-// Both stay hidden unless the API (/config) says the feature flag is on. Flags are off until the
+// Both need two switches: the build flag (meta ll-api data-leads/data-intake, set by build.py) and the API flag (/config).
+// With the build flags off (default) this file is not even loaded. Flags are off until the
 // updated privacy policy is approved and published. No cookies, no storage in the browser.
 (function(){
 "use strict";
@@ -19,7 +20,7 @@ function el(tag,attrs,html){var e=document.createElement(tag);for(var k in attrs
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 
 // ---- lead capture after a scan result ----
-document.addEventListener("ll:result",function(ev){var out=ev.detail&&ev.detail.out;if(!out)return;
+document.addEventListener("ll:result",function(ev){var out=ev.detail&&ev.detail.out;if(!out||M.getAttribute("data-leads")!=="1")return;
  cfg().then(function(c){if(!c||!c.lead_form||out.querySelector(".ll-lead"))return;
   var f=el("form",{"class":"field ll-lead",novalidate:"",style:"max-width:640px;margin-top:1.5rem"});
   f.innerHTML='<h3>'+T.lh+'</h3><p>'+T.lp+'</p><label for="ll-em">'+T.em+'</label><div style="display:flex;gap:.6rem;flex-wrap:wrap"><input id="ll-em" name="email" type="email" autocomplete="email" required maxlength="254" style="flex:1;min-width:220px"><button class="btn a" type="submit">'+T.send+'</button></div>'+
@@ -35,7 +36,7 @@ document.addEventListener("ll:result",function(ev){var out=ev.detail&&ev.detail.
 
 // ---- post-purchase order intake (/pedido/, /pt/pedido/, /en/order/) ----
 var inf=document.getElementById("intake-form");
-if(inf){cfg().then(function(c){if(!c||!c.order_intake)return;inf.hidden=false;var off=document.getElementById("intake-off");if(off)off.hidden=true;
+if(inf&&M.getAttribute("data-intake")==="1"){cfg().then(function(c){if(!c||!c.order_intake)return;inf.hidden=false;var off=document.getElementById("intake-off");if(off)off.hidden=true;
  try{var q=new URLSearchParams(location.search),pl=q.get("plan");if(pl&&inf.plan.querySelector('option[value="'+pl.replace(/[^a-z0-9]/g,"")+'"]'))inf.plan.value=pl}catch(e){}
  var st=document.getElementById("intake-status");
  inf.addEventListener("submit",function(e){e.preventDefault();if(!inf.consent.checked){st.textContent=T.consq;return}

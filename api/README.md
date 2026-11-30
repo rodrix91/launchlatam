@@ -7,8 +7,8 @@ Cloudflare Worker + D1 (SQLite), free plan. Live: `https://launchlatam-api.rodri
 | `GET /health` | public | liveness + D1 check |
 | `GET /config` | public (CORS: site) | feature flags for the front end (`lead_form`, `order_intake`, `turnstile_sitekey`) |
 | `GET /catalog` | public (CORS: site) | active services, USD prices, Whop checkout links (seeded from `build.py`) |
-| `POST /lead` | site Origin only | post-scan email report request. **Off** until `FEATURE_LEADS=1` |
-| `POST /order-intake` | site Origin only | post-purchase intake. **Off** until `FEATURE_ORDER_INTAKE=1` |
+| `POST /lead` | site Origin only | post-scan email report request. **Off** until `FEATURE_LEADS=1` (API and site build) |
+| `POST /order-intake` | site Origin only | post-purchase intake. **Off** until `FEATURE_ORDER_INTAKE=1` (API and site build) |
 | `/admin/*` | `Authorization: Bearer $ADMIN_TOKEN` | orders, leads, services, events, stats (use `ops/admin.py`) |
 
 Abuse controls on public POSTs: exact-Origin check + CORS allow-list, JSON only, 8 KB body cap, honeypot field `website`,

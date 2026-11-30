@@ -109,8 +109,8 @@ async function scan(repo,out,status){
  return {f:f,n:n,repo:repo.o+"/"+repo.r,mode:"repo"};
 }
 // T-101: cookie-less GoatCounter events (no-op if analytics disabled). Only coarse buckets, never repo names/URLs/findings.
-// Platform v1: after a result, load forms.js (lead capture). It asks the API /config and renders nothing while the lead form flag is off.
-var LLAPI=document.querySelector('meta[name="ll-api"]'),formsLoaded=0;
+// Platform v1: after a result, load forms.js (lead capture) only if the page was built with FEATURE_LEADS=1 (meta ll-api data-leads=1). Off by default: no request to the API.
+var LLAPI=document.querySelector('meta[name="ll-api"][data-leads="1"]'),formsLoaded=0;
 function leadHook(out,target,sc){if(!LLAPI)return;try{out.setAttribute("data-lead-target",String(target||"").slice(0,300));out.setAttribute("data-lead-score",String(sc));out.setAttribute("data-lead-ref",REF||"scan")}catch(e){}
  if(formsLoaded){document.dispatchEvent(new CustomEvent("ll:result",{detail:{out:out}}));return}formsLoaded=1;var s=document.createElement("script");s.src=LLAPI.getAttribute("data-forms");s.onload=function(){document.dispatchEvent(new CustomEvent("ll:result",{detail:{out:out}}))};document.head.appendChild(s)}
 function gcEvent(name){try{if(window.goatcounter&&window.goatcounter.count)window.goatcounter.count({path:name,title:name,event:true})}catch(e){}}

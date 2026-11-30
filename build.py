@@ -33,6 +33,10 @@ URLSCAN_CONNECT = (" " + URLSCAN_WORKER) if URLSCAN_WORKER else ""
 # Platform v1 API (Cloudflare Worker + D1, see api/). Pages with a scan form or the order intake form may call it.
 API = os.environ.get("API_ORIGIN", "https://launchlatam-api.rodrixlabs-launchlatam-cloudflare.workers.dev").rstrip("/")
 PRIV_PATH = {"es": "/privacidad/", "pt": "/pt/privacidade/", "en": "/en/privacy/"}
+# Front-end switches for the forms that store personal data. Keep "0" until the privacy update is approved and published;
+# then set both here AND in api/wrangler.toml. While "0", pages never contact the API (no meta, no CSP entry, no forms.js).
+FEATURE_LEADS = os.environ.get("FEATURE_LEADS", "0") == "1"
+FEATURE_ORDER_INTAKE = os.environ.get("FEATURE_ORDER_INTAKE", "0") == "1"
 GC_TAG = f'<script data-goatcounter="https://{GOATCOUNTER}.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>' if GOATCOUNTER else ""
 LOCALES = {"es": ("es-419", "/"), "pt": ("pt-BR", "/pt/"), "en": ("en", "/en/")}
 
@@ -60,10 +64,10 @@ def page(lang, path, title, desc, body, alts=None, schema=None, dock=None, og=No
     nav_lbl={"es":"Principal","pt":"Principal","en":"Main"}[lang]
     dock_html = f'<nav class="dock" aria-label="{nav_lbl}">' + "".join(items) + '</nav>'
     uc = URLSCAN_CONNECT if 'id="url-form"' in body else ""  # T-108: worker origin only on pages with the URL form
-    use_api = bool(API) and ('id="scan-form"' in body or 'id="intake-form"' in body)
+    use_api = bool(API) and ((FEATURE_LEADS and 'id="scan-form"' in body) or (FEATURE_ORDER_INTAKE and 'id="intake-form"' in body))
     ac = (" " + API) if use_api else ""
-    api_meta = f'<meta name="ll-api" content="{API}" data-forms="{BASE}/assets/forms.js" data-privacy="{BASE}{PRIV_PATH[lang]}">' if use_api else ""
-    fjs = f'<script src="{BASE}/assets/forms.js" defer></script>' if 'id="intake-form"' in body else ""
+    api_meta = f'<meta name="ll-api" content="{API}" data-forms="{BASE}/assets/forms.js" data-privacy="{BASE}{PRIV_PATH[lang]}" data-leads="{int(FEATURE_LEADS)}" data-intake="{int(FEATURE_ORDER_INTAKE)}">' if use_api else ""
+    fjs = f'<script src="{BASE}/assets/forms.js" defer></script>' if (use_api and 'id="intake-form"' in body) else ""
     # T-110: blog pages with the embedded scan box load a tiny loader; scan.js is fetched lazily (near the box / on interaction).
     sjs = "scan-lazy.js" if "data-lazy-scan" in body else "scan.js"
 
