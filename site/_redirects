@@ -1,0 +1,2 @@
+# Serve the Search Console file at its exact .html URL with 200 (Pages would otherwise 308 it to the extensionless path).
+/google1bfa92edf38eac0d.html /google1bfa92edf38eac0d 200

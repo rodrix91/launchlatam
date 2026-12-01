@@ -53,7 +53,7 @@ def main(site: Path, out: Path) -> int:
         if f.is_dir():
             continue
         dst.parent.mkdir(parents=True, exist_ok=True)
-        if f.suffix == ".html":
+        if f.suffix == ".html" and not re.fullmatch(r"google[0-9a-f]+\.html", f.name):  # GSC verification files: copy as-is
             src = f.read_text(encoding="utf-8")
             lang = (LANG.search(src) or [None, "es"])[1]
             gsv = (GSV.search(src) or [""])[0]
@@ -61,7 +61,7 @@ def main(site: Path, out: Path) -> int:
             url_path = url_path[: -len("index.html")] if url_path.endswith("index.html") else url_path
             dst.write_text(stub(BASE + url_path, lang, gsv, is404=rel.as_posix() == "404.html"), encoding="utf-8")
             pages += 1
-        elif rel.as_posix() in ("robots.txt", "sitemap.xml", "_headers"):
+        elif rel.as_posix() in ("robots.txt", "sitemap.xml", "_headers", "_redirects"):
             continue
         else:
             shutil.copy2(f, dst)
