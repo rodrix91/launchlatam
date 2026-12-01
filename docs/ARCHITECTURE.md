@@ -32,7 +32,7 @@ agents ── ops/admin.py ──┘ (/admin/*, bearer token)
 | API + database | `api/` (Worker `launchlatam-api`, D1 `launchlatam-db`) | Free plan. Tables services, orders, leads, events. Public forms live since 2026-11-30 (flag-gated kill switches). See `api/README.md`. |
 | Ops CLI | `ops/admin.py`, `docs/OPERATIONS.md` | Agents list/update orders and leads; stdlib only. |
 | Order intake page | `/pedido/`, `/pt/pedido/`, `/en/order/` | Next steps + intake form (live since 2026-11-30). Linked from `/gracias/`; ready to be Whop's post-checkout redirect. noindex. |
-| Checkout | Whop (7 plans, IDs in `W` in build.py) | Fix Pack USD 29, Launch 149/299/499, maintenance 29/79 per month, free newsletter. Checkout asks for the app/repo URL. |
+| Checkout | Whop (IDs in `W` in build.py): 6 paid plans in the business «LaunchLatam» biz_YSCoOO900PaK57 since 2026-11-30 (redirect to /pedido/, required app/repo field); newsletter still on its original plan. `tools/qa_whop.js` checks them. | Fix Pack USD 29, Launch 149/299/499, maintenance 29/79 per month, free newsletter. Checkout asks for the app/repo URL. |
 | Post-purchase page | `site/gracias/` | Tells the buyer the team writes within 24 business hours from the contact mailbox to request read access to the repo. |
 | Analytics | GoatCounter (`GOATCOUNTER` in build.py) | No cookies. CSP allows only `gc.zgo.at` and `*.goatcounter.com`. |
 | CI | `.github/workflows/quality.yml` | Offline gates on push/PR to `main` (see `docs/QUALITY.md`). Does not deploy. |
