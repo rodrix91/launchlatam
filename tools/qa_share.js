@@ -32,7 +32,7 @@ const MOCK_URL = { ok: true, target: { host: 'qa-app.example' }, scanned: { js: 
       await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'https://rodrix91.github.io' });
       const pg = await ctx.newPage(); const errs = []; const ext = [];
       pg.on('pageerror', e => errs.push('pageerror ' + e.message)); pg.on('console', m => { if (m.type() === 'error') errs.push('console ' + m.text()); });
-      pg.on('request', r => { const u = r.url(); if (!/^https:\/\/(rodrix91\.github\.io|api\.github\.com|raw\.githubusercontent\.com|gc\.zgo\.at|launchlatam\.goatcounter\.com)\//.test(u) && !u.startsWith(WORKER)) ext.push(u); });
+      pg.on('request', r => { const u = r.url(); if (!/^https:\/\/(rodrix91\.github\.io|api\.github\.com|raw\.githubusercontent\.com|gc\.zgo\.at|launchlatam\.goatcounter\.com)\//.test(u) && !u.startsWith(WORKER) && !(r.method() === 'GET' && u === 'https://launchlatam-api.rodrixlabs-launchlatam-cloudflare.workers.dev/config') /* T-113: forms.js reads flags after a result; nothing is POSTed without the visitor submitting the lead form */) ext.push(u); });
       await pg.route('https://gc.zgo.at/**', r => r.fulfill({ contentType: 'application/javascript', body: 'window.__gc=[];window.goatcounter={count:function(o){window.__gc.push(o.path)}};' }));
       await pg.route('https://*.goatcounter.com/**', r => r.fulfill({ status: 204, body: '' }));
       if (MODE === 'local') {

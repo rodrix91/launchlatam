@@ -165,7 +165,7 @@ async function publicPost(request, env, okOrigin, kind) {
   await verifyTurnstile(env, b.turnstile, ip);
   const email = cleanEmail(b.email);
   const lang = cleanLang(b.lang);
-  const isTest = b.test === true && /@example\.(com|org|net)$/.test(email) ? 1 : 0; // QA rows only with reserved example domains
+  const isTest = /@example\.(com|org|net)$/.test(email) ? 1 : 0; // reserved example domains (RFC 2606) are always QA rows
   const cv = String(env.CONSENT_VERSION || "unset").slice(0, 40);
   const db = env.DB;
   if (kind === "lead") {
