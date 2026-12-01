@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """LaunchLatam static site generator. Run: python3 build.py -> writes ./site"""
 import json, os, html, datetime, re
-BASE = os.environ.get("BASE", "https://rodrix91.github.io/launchlatam")
+from siteconf import BASE, OLD_BASE  # public base URL (see siteconf.py)
+from urllib.parse import urlsplit as _us
+BASE_HOST = _us(BASE).netloc
+BASE_PATH = _us(BASE).path or ""
 ROOT = os.environ.get("OUT", os.path.join(os.path.dirname(os.path.abspath(__file__)), "site"))
 TODAY = datetime.date.today().isoformat()
 MAIL = "rodrixlabs@mail.grokbot.com"
@@ -74,7 +77,7 @@ def page(lang, path, title, desc, body, alts=None, schema=None, dock=None, og=No
     return f'''<!doctype html><html lang="{hl}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{html.escape(title)}</title><meta name="description" content="{html.escape(desc)}">
 <link rel="canonical" href="{url}">{alt_links}
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-PLACEHOLDER'{GC_SCRIPT}; style-src 'self' 'unsafe-inline'; img-src 'self' data:{GC_IMG}; font-src 'self'; connect-src https://api.github.com https://raw.githubusercontent.com{GC_CONNECT}{uc}{ac}; form-action 'self'; base-uri 'self'; object-src 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-PLACEHOLDER'{GC_SCRIPT}; style-src 'self' 'unsafe-inline'; img-src 'self' data:{GC_IMG}; font-src 'self'; connect-src 'self' https://api.github.com https://raw.githubusercontent.com{GC_CONNECT}{uc}{ac}; form-action 'self'; base-uri 'self'; object-src 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">{api_meta}
 <meta name="google-site-verification" content="ZtPoEPg8NinMyCsJ78acEyxd46AO3bJxT2z6dfDGVHA" />
 <meta name="theme-color" content="#1E1412"><link rel="icon" href="{BASE}/assets/favicon.svg" type="image/svg+xml">
@@ -467,13 +470,13 @@ for p in POSTS:
         endbox = None
     inner = f'<nav aria-label="Breadcrumb" class="mono"><a href="{BASE}{LOCALES[lang][1]}">{bt["home"]}</a> / <a href="{BASE}{BLOG_ROOT[lang]}">Blog</a> · {fdate(p["date"], lang)}</nav><h1 style="font-size:clamp(2rem,4.5vw,3.4rem)">{p["title"]}</h1>' + body + faq_html + (endbox or f'<div class="report"><h3>{bt["ch"]}</h3><p>{bt["cp"]}</p><div class="ctas"><a class="btn a" href="{BASE}{bt["scan"]}">{bt["cb"]}</a><a class="btn s" style="color:var(--sal);border-color:var(--sal)" href="{W["fix"]}" rel="noopener">Fix Pack $29</a></div></div>')
     ogp = f"/assets/og/{lang}-{p['slug']}.png"
-    og.make(ROOT + ogp, "LaunchLatam · Blog", p["title"], f"rodrix91.github.io/launchlatam · {fdate(p['date'], lang)}", {"es":"APTA","pt":"APTO","en":"CLEARED"}[lang])
+    og.make(ROOT + ogp, "LaunchLatam · Blog", p["title"], f"{BASE_HOST}{BASE_PATH} · {fdate(p['date'], lang)}", {"es":"APTA","pt":"APTO","en":"CLEARED"}[lang])
     sch[0]["image"] = BASE + ogp
     write(path, prose_page(lang, path, p["title"]+" · LaunchLatam", p["desc"], inner, alts, schema=sch, og=ogp)); urls.append((path, "0.7", alts))
 ABOUT_ALTS = {"es": "/sobre/", "pt": "/pt/sobre/", "en": "/en/about/"}
 for lang, (title, desc, kick, inner) in ABOUT.items():
     path = ABOUT_ALTS[lang]; ogp = f"/assets/og/{lang}-about.png"
-    og.make(ROOT + ogp, "LaunchLatam · " + kick, title, "rodrix91.github.io/launchlatam", {"es":"APTA","pt":"APTO","en":"CLEARED"}[lang])
+    og.make(ROOT + ogp, "LaunchLatam · " + kick, title, BASE_HOST + BASE_PATH, {"es":"APTA","pt":"APTO","en":"CLEARED"}[lang])
     sch = [{"@context":"https://schema.org","@type":"AboutPage","name":title,"url":BASE+path,"inLanguage":LOCALES[lang][0],"mainEntity":{"@id":BASE+"/sobre/#rodrigo"}},
            dict({"@context":"https://schema.org","@id":BASE+"/sobre/#rodrigo"}, **PERSON, worksFor={"@type":"Organization","name":"LaunchLatam","url":BASE+"/"}, address={"@type":"PostalAddress","addressCountry":"BO"})]
     write(path, prose_page(lang, path, title+" · LaunchLatam", desc, inner, ABOUT_ALTS, sch, og=ogp)); urls.append((path, "0.5", ABOUT_ALTS))
@@ -581,7 +584,7 @@ llms = f"""# LaunchLatam
 """
 write("/llms.txt", llms)
 write("/assets/favicon.svg", LOGO.replace('aria-hidden="true"','xmlns="http://www.w3.org/2000/svg"').replace("currentColor","#1E1412"))
-write("/site.webmanifest", json.dumps({"name":"LaunchLatam","short_name":"LaunchLatam","start_url":"/launchlatam/","display":"browser","background_color":"#F2DCC0","theme_color":"#1E1412","icons":[{"src":"assets/favicon.svg","sizes":"any","type":"image/svg+xml"}]}))
+write("/site.webmanifest", json.dumps({"name":"LaunchLatam","short_name":"LaunchLatam","start_url":BASE_PATH + "/","display":"browser","background_color":"#F2DCC0","theme_color":"#1E1412","icons":[{"src":"assets/favicon.svg","sizes":"any","type":"image/svg+xml"}]}))
 open(os.path.join(ROOT,".nojekyll"),"w").write("")
 # no inline scripts except JSON-LD (not executed): drop the placeholder hash
 import glob

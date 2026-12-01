@@ -1,8 +1,8 @@
 // T-108 launch QA. Usage: node qa_launch.js local|live
-// local: serves /workspace/launchlatam/site under https://rodrix91.github.io/launchlatam/ (real origin, so the Worker CORS check applies).
+// local: serves /workspace/launchlatam/site under $BASE (default https://launchlatam.pages.dev; real origin, so the Worker CORS check applies).
 // GoatCounter is stubbed (events recorded, nothing sent) so QA does not pollute analytics.
 const { chromium } = require('playwright'); const fs = require('fs'); const path = require('path');
-const MODE = process.argv[2] || 'local'; const BASE = 'https://rodrix91.github.io/launchlatam'; const SITE = '/workspace/launchlatam/site';
+const MODE = process.argv[2] || 'local'; const BASE = (process.env.BASE || 'https://launchlatam.pages.dev').replace(/\/$/, ''); const BASE_PATH = new URL(BASE).pathname.replace(/\/$/, ''); const ORIGIN = new URL(BASE).origin; const stripBase = p => (BASE_PATH && p.startsWith(BASE_PATH) ? p.slice(BASE_PATH.length) : p) || '/'; const SITE = '/workspace/launchlatam/site';
 const WORKER = 'https://launchlatam-urlscan.rodrixlabs-launchlatam-cloudflare.workers.dev';
 const PAGES = MODE === 'live'
   ? [['es', '/', 'https://www.python.org'], ['pt', '/pt/', 'https://www.debian.org'], ['en', '/en/', 'https://www.w3.org'], ['es-escaneo', '/escaneo/', 'https://www.rust-lang.org']]
@@ -21,13 +21,13 @@ const results = []; const ok = (lang, name, pass, info = '') => { results.push({
     await pg.route('https://gc.zgo.at/**', r => r.fulfill({ contentType: 'application/javascript', body: 'window.__gc=[];window.goatcounter={count:function(o){window.__gc.push(o.path)}};' }));
     await pg.route('https://*.goatcounter.com/**', r => r.fulfill({ status: 204, body: '' }));
     if (MODE === 'local') await pg.route(BASE + '/**', r => {
-      let rel = new URL(r.request().url()).pathname.replace(/^\/launchlatam/, ''); if (rel.endsWith('/')) rel += 'index.html';
+      let rel = stripBase(new URL(r.request().url()).pathname); if (rel.endsWith('/')) rel += 'index.html';
       const f = path.join(SITE, rel); if (!fs.existsSync(f)) return r.fulfill({ status: 404, body: 'nf' });
       r.fulfill({ status: 200, contentType: MIME[f.split('.').pop()] || 'application/octet-stream', body: fs.readFileSync(f) });
     });
     let mockRL = false;
     await pg.route(WORKER + '/**', async r => { workerCalls.push(r.request().url());
-      if (mockRL) return r.fulfill({ status: 429, headers: { 'Access-Control-Allow-Origin': 'https://rodrix91.github.io', 'Content-Type': 'application/json' }, body: '{"ok":false,"error":"rate_limited","retry_after":600}' });
+      if (mockRL) return r.fulfill({ status: 429, headers: { 'Access-Control-Allow-Origin': ORIGIN, 'Content-Type': 'application/json' }, body: '{"ok":false,"error":"rate_limited","retry_after":600}' });
       return r.continue(); });
     await pg.goto(BASE + p, { waitUntil: 'networkidle' });
     ok(lang, 'scanner copy (repo vs URL relay)', (await pg.textContent('#escaneo')).includes(COPY[lang]));
@@ -62,8 +62,8 @@ const results = []; const ok = (lang, name, pass, info = '') => { results.push({
     ok(lang, 'GoatCounter events', gc.filter(x => x === 'url_scan_run').length === 4 && gc.some(x => /^url_scan_result\/(0-49|50-79|80-100)$/.test(x)) && gc.includes('url_scan_result/blocked') && gc.includes('url_scan_result/unreachable') && gc.includes('url_scan_result/rate_limited'), gc.join(','));
     // internal links
     const links = await pg.$$eval('a[href]', as => as.map(a => a.href)); const bad = [];
-    for (const l of [...new Set(links)].filter(h => h.startsWith('https://rodrix91.github.io/launchlatam/'))) {
-      const u = new URL(l); if (MODE === 'local') { let rel = u.pathname.replace(/^\/launchlatam/, ''); if (rel.endsWith('/')) rel += 'index.html'; if (!fs.existsSync(path.join(SITE, rel))) bad.push(l); }
+    for (const l of [...new Set(links)].filter(h => h.startsWith(BASE + '/'))) {
+      const u = new URL(l); if (MODE === 'local') { let rel = stripBase(u.pathname); if (rel.endsWith('/')) rel += 'index.html'; if (!fs.existsSync(path.join(SITE, rel))) bad.push(l); }
       else { const r = await ctx.request.get(u.origin + u.pathname); if (r.status() !== 200) bad.push(l + ' ' + r.status()); }
     }
     ok(lang, 'internal links resolve', bad.length === 0, bad.length ? bad.join(' ') : `${new Set(links).size} links`);
@@ -87,7 +87,7 @@ const results = []; const ok = (lang, name, pass, info = '') => { results.push({
     const ctx = await b.newContext(); const pg = await ctx.newPage(); const errs = [];
     pg.on('pageerror', e => errs.push(e.message)); pg.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
     await pg.route('https://gc.zgo.at/**', r => r.fulfill({ contentType: 'application/javascript', body: 'window.goatcounter={count:function(){}};' }));
-    if (MODE === 'local') await pg.route(BASE + '/**', r => { let rel = new URL(r.request().url()).pathname.replace(/^\/launchlatam/, ''); if (rel.endsWith('/')) rel += 'index.html'; const f = path.join(SITE, rel); if (!fs.existsSync(f)) return r.fulfill({ status: 404, body: 'nf' }); r.fulfill({ status: 200, contentType: MIME[f.split('.').pop()] || 'application/octet-stream', body: fs.readFileSync(f) }); });
+    if (MODE === 'local') await pg.route(BASE + '/**', r => { let rel = stripBase(new URL(r.request().url()).pathname); if (rel.endsWith('/')) rel += 'index.html'; const f = path.join(SITE, rel); if (!fs.existsSync(f)) return r.fulfill({ status: 404, body: 'nf' }); r.fulfill({ status: 200, contentType: MIME[f.split('.').pop()] || 'application/octet-stream', body: fs.readFileSync(f) }); });
     const resp = await pg.goto(BASE + p, { waitUntil: 'networkidle' }); const t = await pg.textContent('body');
     ok(lang, `legal ${p} 200 + dated ${d}`, resp.status() === 200 && t.includes(d)); 
     ok(lang, `legal ${p} mentions URL scan`, /URL/.test(t));

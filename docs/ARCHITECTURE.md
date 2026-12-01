@@ -10,7 +10,8 @@ service catalog, post-purchase order intake, post-scan lead capture and agent or
 is delivered by agents working on the customer's repository via GitHub pull requests. There are no user accounts.
 
 ```
-visitor ──HTTPS──> GitHub Pages (gh-pages branch, static HTML/CSS/JS, ES / PT / EN)
+visitor ──HTTPS──> Cloudflare Pages `launchlatam` (https://launchlatam.pages.dev, static HTML/CSS/JS, ES / PT / EN)
+   (old https://rodrix91.github.io/launchlatam/* = GitHub Pages redirect stubs → same path on pages.dev)
    │                 └─ site/assets/scan.js
    │                       ├─ repo mode ──> api.github.com + raw.githubusercontent.com (public repos only, runs in the browser)
    │                       └─ URL mode ───> Cloudflare Worker /scan (passive, consent=1, Origin-locked, rate-limited)
@@ -26,7 +27,8 @@ agents ── ops/admin.py ──┘ (/admin/*, bearer token)
 | Component | Where | Notes |
 |---|---|---|
 | Site generator | `build.py`, `content.py` | Python 3.12+, writes everything into `site/` (31 sitemap URLs on 2026-11-30). |
-| Hosting | GitHub Pages, branch `gh-pages` | Served at `https://rodrix91.github.io/launchlatam/`, HTTPS enforced. Published by `./deploy.sh` (force-push of `site/`). |
+| Hosting | Cloudflare Pages project `launchlatam` (free plan, account 1355203c…), direct upload | Served at `https://launchlatam.pages.dev/` from the root, HTTPS + HSTS by Cloudflare, security headers in `site/_headers`. Published by `./deploy.sh` (`wrangler pages deploy site` via `tools/wr.sh`). Base URL lives only in `siteconf.py` (`BASE`, env-overridable). |
+| Old URL (since 2026-11-30) | GitHub Pages, branch `gh-pages` | `https://rodrix91.github.io/launchlatam/*` now serves redirect stubs from `tools/make_redirects.py`: meta refresh 0 + `rel=canonical` to the same path on the new base, JS keeps `?query#hash` (so `?ref=` and Whop's `/pedido/?payment_id=…` survive); badges/OG/llms.txt still served there; robots points to the new sitemap; sitemap lists old URLs so crawlers see the redirects. Pushed by `./deploy.sh` (skip with `SKIP_GH=1`). |
 | Repo scanner | `site/assets/scan.js` | Client-side only; no secrets; GitHub unauthenticated API (60 requests/hour per visitor IP). |
 | URL scanner | `worker/` (Cloudflare Worker `launchlatam-urlscan`) | Free plan. SSRF guard, DoH private-IP check, 10 scans/IP and 6/domain per 10 min (in-memory Durable Object), no storage, no logs. |
 | API + database | `api/` (Worker `launchlatam-api`, D1 `launchlatam-db`) | Free plan. Tables services, orders, leads, events. Public forms live since 2026-11-30 (flag-gated kill switches). See `api/README.md`. |
@@ -56,13 +58,14 @@ agents ── ops/admin.py ──┘ (/admin/*, bearer token)
 
 ## Deploy
 
-- Site: `./deploy.sh` (needs push rights to this repo). Rollback: `git revert` on `main`, then `./deploy.sh`.
+- Site: `./deploy.sh` (needs the LaunchLatam Cloudflare session via `/workspace/quiposa/tools/wr.sh`, override with `WRANGLER=`, and push rights to this repo for the gh-pages stubs). Rollback: `git revert` on `main`, then `./deploy.sh`; or roll back the Pages deployment in the Cloudflare dashboard / `wrangler pages deployment list`.
 - Worker: `cd worker && npx wrangler deploy` with `CLOUDFLARE_ACCOUNT_ID` set (no account ID is committed).
 - API: `cd api && /workspace/quiposa/tools/wr.sh deploy` (pins the LaunchLatam account; see `api/README.md`).
 
 ## Known gaps (2026-11-30)
 
-- Root `robots.txt` at `https://rodrix91.github.io/robots.txt` is 404, so Lighthouse SEO is 92. Fixed only by a custom domain or a user-site repo.
+- Fixed 2026-11-30: SEO 92 was the robots.txt audit (root robots 404 on github.io + CSP `connect-src` without `'self'` blocked the fetch). On pages.dev robots is at the root and `connect-src` has `'self'`: Lighthouse mobile home 98/100/100/100.
+- Search Console: the new property `https://launchlatam.pages.dev/` must be verified by Rodrigo (HTML tag; the current `google-site-verification` meta is on every page) and the sitemap submitted. The Change of Address tool does not apply (old site is a sub-path on github.io and uses meta refresh, not 301).
 - No custom domain; the Worker lives on `workers.dev`.
 - No automatic sale notification (no Whop webhook endpoint yet); the API is ready to add `/webhooks/whop` once the seller decision is made. New orders are detected with `ops/admin.py inbox` in the daily/inbox routine.
 - `main` protection blocks force-pushes and deletion only; CI runs but does not block direct pushes.

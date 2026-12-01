@@ -2,7 +2,7 @@
 // local: serves ./site under the real origin; GitHub + Worker mocked. live: real site, real Worker (CORS from blog pages),
 // GitHub mocked except for one real repo scan (keeps the 60/h unauthenticated quota). GoatCounter always stubbed.
 const { chromium } = require('playwright'); const fs = require('fs'); const path = require('path');
-const MODE = process.argv[2] || 'local'; const BASE = 'https://rodrix91.github.io/launchlatam'; const SITE = path.join(__dirname, '..', 'site');
+const MODE = process.argv[2] || 'local'; const BASE = (process.env.BASE || 'https://launchlatam.pages.dev').replace(/\/$/, ''); const BASE_PATH = new URL(BASE).pathname.replace(/\/$/, ''); const ORIGIN = new URL(BASE).origin; const stripBase = p => (BASE_PATH && p.startsWith(BASE_PATH) ? p.slice(BASE_PATH.length) : p) || '/'; const SITE = path.join(__dirname, '..', 'site');
 const WORKER = 'https://launchlatam-urlscan.rodrixlabs-launchlatam-cloudflare.workers.dev';
 const FIX = 'https://whop.com/checkout/plan_piOLtMVL76dAx';
 const PLANS = ['piOLtMVL76dAx', 'UGMauz38tKkaT', 't6dbTisrUWPgl', 'K1J2c5WGRJ8Yc', 'n0Z3I4XdzCcu2', '7wGfi5iJUIHOB', '7H8t4KYzcCwLS']; // all 7 plans in the LaunchLatam Whop business (2026-11-30)
@@ -24,10 +24,10 @@ async function setup(b, { mockGH = true, mockWorker = MODE === 'local', delaySca
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 }); const pg = await ctx.newPage();
   const errs = [], ext = [], reqs = [], workerCalls = [];
   pg.on('pageerror', e => errs.push('pageerror ' + e.message)); pg.on('console', m => { if (m.type() === 'error') errs.push('console ' + m.text()); });
-  pg.on('request', r => { const u = r.url(); reqs.push(u); if (u.startsWith(WORKER)) workerCalls.push(u); if (!/^https:\/\/(rodrix91\.github\.io|api\.github\.com|raw\.githubusercontent\.com|gc\.zgo\.at|launchlatam\.goatcounter\.com)\//.test(u) && !u.startsWith(WORKER) && !(r.method() === 'GET' && u === 'https://launchlatam-api.rodrixlabs-launchlatam-cloudflare.workers.dev/config') /* T-113: forms.js reads flags after a result; nothing is POSTed without the visitor submitting the lead form */ && !u.startsWith('data:')) ext.push(u); });
+  pg.on('request', r => { const u = r.url(); reqs.push(u); if (u.startsWith(WORKER)) workerCalls.push(u); if (!/^https:\/\/(launchlatam\.pages\.dev|rodrix91\.github\.io|api\.github\.com|raw\.githubusercontent\.com|gc\.zgo\.at|launchlatam\.goatcounter\.com)\//.test(u) && !u.startsWith(WORKER) && !(r.method() === 'GET' && u === 'https://launchlatam-api.rodrixlabs-launchlatam-cloudflare.workers.dev/config') /* T-113: forms.js reads flags after a result; nothing is POSTed without the visitor submitting the lead form */ && !u.startsWith('data:')) ext.push(u); });
   await pg.route('https://gc.zgo.at/**', r => r.fulfill({ contentType: 'application/javascript', body: 'window.__gc=[];window.goatcounter={count:function(o){window.__gc.push(o.path)}};' }));
   await pg.route('https://*.goatcounter.com/**', r => r.fulfill({ status: 204, body: '' }));
-  if (MODE === 'local') await pg.route(BASE + '/**', async r => { let rel = new URL(r.request().url()).pathname.replace(/^\/launchlatam/, ''); if (rel.endsWith('/')) rel += 'index.html'; const f = path.join(SITE, rel); if (!fs.existsSync(f)) return r.fulfill({ status: 404, body: 'nf' }); if (delayScan && rel === '/assets/scan.js') await new Promise(z => setTimeout(z, delayScan)); r.fulfill({ status: 200, contentType: MIME[f.split('.').pop()] || 'application/octet-stream', body: fs.readFileSync(f) }); });
+  if (MODE === 'local') await pg.route(BASE + '/**', async r => { let rel = stripBase(new URL(r.request().url()).pathname); if (rel.endsWith('/')) rel += 'index.html'; const f = path.join(SITE, rel); if (!fs.existsSync(f)) return r.fulfill({ status: 404, body: 'nf' }); if (delayScan && rel === '/assets/scan.js') await new Promise(z => setTimeout(z, delayScan)); r.fulfill({ status: 200, contentType: MIME[f.split('.').pop()] || 'application/octet-stream', body: fs.readFileSync(f) }); });
   else if (delayScan) await pg.route(BASE + '/assets/scan.js', async r => { await new Promise(z => setTimeout(z, delayScan)); r.continue(); });
   if (mockGH) {
     await pg.route('https://api.github.com/**', r => { const u = r.request().url(); const h = { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' };
@@ -35,7 +35,7 @@ async function setup(b, { mockGH = true, mockWorker = MODE === 'local', delaySca
       return r.fulfill({ headers: h, body: JSON.stringify({ default_branch: 'main' }) }); });
     await pg.route('https://raw.githubusercontent.com/**', r => { const u = r.request().url(); let body = '{}'; if (u.endsWith('/.env')) body = 'STRIPE=' + FAKE_SK; else if (u.endsWith('pay.ts')) body = 'import Stripe from "stripe";const s="' + FAKE_SK + '";'; else if (u.endsWith('.sql')) body = 'create table public.profiles (id uuid);'; r.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, body }); });
   }
-  if (mockWorker) await pg.route(WORKER + '/**', r => r.fulfill({ headers: { 'Access-Control-Allow-Origin': 'https://rodrix91.github.io', 'Content-Type': 'application/json' }, body: JSON.stringify(MOCK_URL) }));
+  if (mockWorker) await pg.route(WORKER + '/**', r => r.fulfill({ headers: { 'Access-Control-Allow-Origin': ORIGIN, 'Content-Type': 'application/json' }, body: JSON.stringify(MOCK_URL) }));
   return { ctx, pg, errs, ext, reqs, workerCalls };
 }
 const scanLoaded = reqs => reqs.some(u => u === BASE + '/assets/scan.js');

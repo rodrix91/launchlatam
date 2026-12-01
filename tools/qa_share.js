@@ -2,7 +2,7 @@
 // local: serves ./site under the real origin. GoatCounter stubbed (events recorded, nothing sent).
 // GitHub + Worker are mocked with deterministic findings (incl. fake secrets) in local mode; live mode also runs real scans.
 const { chromium } = require('playwright'); const fs = require('fs'); const path = require('path');
-const MODE = process.argv[2] || 'local'; const BASE = 'https://rodrix91.github.io/launchlatam'; const SITE = path.join(__dirname, '..', 'site');
+const MODE = process.argv[2] || 'local'; const BASE = (process.env.BASE || 'https://launchlatam.pages.dev').replace(/\/$/, ''); const BASE_PATH = new URL(BASE).pathname.replace(/\/$/, ''); const ORIGIN = new URL(BASE).origin; const stripBase = p => (BASE_PATH && p.startsWith(BASE_PATH) ? p.slice(BASE_PATH.length) : p) || '/'; const SITE = path.join(__dirname, '..', 'site');
 const WORKER = 'https://launchlatam-urlscan.rodrixlabs-launchlatam-cloudflare.workers.dev';
 const FIX = 'https://whop.com/checkout/plan_piOLtMVL76dAx';
 const L = {
@@ -29,14 +29,14 @@ const MOCK_URL = { ok: true, target: { host: 'qa-app.example' }, scanned: { js: 
     const c = L[lang];
     for (const mode of ['repo', 'url']) {
       const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
-      await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'https://rodrix91.github.io' });
+      await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: ORIGIN });
       const pg = await ctx.newPage(); const errs = []; const ext = [];
       pg.on('pageerror', e => errs.push('pageerror ' + e.message)); pg.on('console', m => { if (m.type() === 'error') errs.push('console ' + m.text()); });
-      pg.on('request', r => { const u = r.url(); if (!/^https:\/\/(rodrix91\.github\.io|api\.github\.com|raw\.githubusercontent\.com|gc\.zgo\.at|launchlatam\.goatcounter\.com)\//.test(u) && !u.startsWith(WORKER) && !(r.method() === 'GET' && u === 'https://launchlatam-api.rodrixlabs-launchlatam-cloudflare.workers.dev/config') /* T-113: forms.js reads flags after a result; nothing is POSTed without the visitor submitting the lead form */) ext.push(u); });
+      pg.on('request', r => { const u = r.url(); if (!/^https:\/\/(launchlatam\.pages\.dev|rodrix91\.github\.io|api\.github\.com|raw\.githubusercontent\.com|gc\.zgo\.at|launchlatam\.goatcounter\.com)\//.test(u) && !u.startsWith(WORKER) && !(r.method() === 'GET' && u === 'https://launchlatam-api.rodrixlabs-launchlatam-cloudflare.workers.dev/config') /* T-113: forms.js reads flags after a result; nothing is POSTed without the visitor submitting the lead form */) ext.push(u); });
       await pg.route('https://gc.zgo.at/**', r => r.fulfill({ contentType: 'application/javascript', body: 'window.__gc=[];window.goatcounter={count:function(o){window.__gc.push(o.path)}};' }));
       await pg.route('https://*.goatcounter.com/**', r => r.fulfill({ status: 204, body: '' }));
       if (MODE === 'local') {
-        await pg.route(BASE + '/**', r => { let rel = new URL(r.request().url()).pathname.replace(/^\/launchlatam/, ''); if (rel.endsWith('/')) rel += 'index.html'; const f = path.join(SITE, rel); if (!fs.existsSync(f)) return r.fulfill({ status: 404, body: 'nf' }); r.fulfill({ status: 200, contentType: MIME[f.split('.').pop()] || 'application/octet-stream', body: fs.readFileSync(f) }); });
+        await pg.route(BASE + '/**', r => { let rel = stripBase(new URL(r.request().url()).pathname); if (rel.endsWith('/')) rel += 'index.html'; const f = path.join(SITE, rel); if (!fs.existsSync(f)) return r.fulfill({ status: 404, body: 'nf' }); r.fulfill({ status: 200, contentType: MIME[f.split('.').pop()] || 'application/octet-stream', body: fs.readFileSync(f) }); });
         await pg.route('https://api.github.com/**', r => { const u = r.request().url(); const h = { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' };
           if (/\/git\/trees\//.test(u)) return r.fulfill({ headers: h, body: JSON.stringify({ tree: ['.env', 'src/lib/supabase.ts', 'supabase/migrations/001_init.sql', 'package.json'].map(p => ({ type: 'blob', path: p })) }) });
           return r.fulfill({ headers: h, body: JSON.stringify({ default_branch: 'main' }) }); });
@@ -44,7 +44,7 @@ const MOCK_URL = { ok: true, target: { host: 'qa-app.example' }, scanned: { js: 
           let body = '{}'; if (u.endsWith('/.env')) body = 'STRIPE=' + FAKE_SK; else if (u.endsWith('supabase.ts')) body = 'const k="' + FAKE_JWT + '";const s="' + FAKE_SK + '";';
           else if (u.endsWith('.sql')) body = 'create table public.profiles (id uuid);\ncreate policy p on profiles using (true);';
           return r.fulfill({ headers: h, body }); });
-        await pg.route(WORKER + '/**', r => r.fulfill({ headers: { 'Access-Control-Allow-Origin': 'https://rodrix91.github.io', 'Content-Type': 'application/json' }, body: JSON.stringify(MOCK_URL) }));
+        await pg.route(WORKER + '/**', r => r.fulfill({ headers: { 'Access-Control-Allow-Origin': ORIGIN, 'Content-Type': 'application/json' }, body: JSON.stringify(MOCK_URL) }));
       }
       await pg.goto(BASE + c.p, { waitUntil: 'networkidle' });
       ok(lang, `${mode}: no share buttons before a result`, await pg.locator('[data-share]').count() === 0);

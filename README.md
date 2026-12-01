@@ -7,7 +7,8 @@ Static site for LaunchLatam — security, local payments and compliance for AI-b
 - `worker/`: passive "URL de la app" scan as a Cloudflare Worker (T-108), **live since 2026-11-16** at `https://launchlatam-urlscan.rodrixlabs-launchlatam-cloudflare.workers.dev` (free plan, logs off). The scanner UI uses it when `URLSCAN_WORKER` is set in build.py (default: that URL). Deployed manually with `wrangler deploy` from `worker/`; see worker/README.md.
 - `api/`: LaunchLatam API v1 (Cloudflare Worker `launchlatam-api` + D1 `launchlatam-db`, free plan), **live since 2026-11-30** at `https://launchlatam-api.rodrixlabs-launchlatam-cloudflare.workers.dev`: catalog, order intake (`/pedido/`), post-scan leads and `/admin/*` for agents. Public forms stay off until the privacy update is approved. See api/README.md, docs/OPERATIONS.md and `ops/admin.py`.
 - Checkout links point to Whop plans (see `W` in build.py).
-- Deploy: `./deploy.sh` (builds and force-pushes site/ to gh-pages; Pages serves that branch).
+- Live at **https://launchlatam.pages.dev** (Cloudflare Pages, free). Base URL: `siteconf.py` (`BASE`).
+- Deploy: `./deploy.sh` (builds, checks, `wrangler pages deploy site` through `/workspace/quiposa/tools/wr.sh`, then force-pushes redirect stubs to gh-pages so old `rodrix91.github.io/launchlatam/*` links land on the same path, query and hash kept).
 - Local preview: `BASE=http://localhost:8099/launchlatam OUT=/tmp/srv/launchlatam python3 build.py` then serve `/tmp/srv`.
 - Tests: `tools/shots.js` (screenshots + overflow check), `tools/scantest.js` (scanner e2e), `tools/qa_share.js local|live` (T-111 shareable report + README badge; GoatCounter stubbed).
 - Python 3.12+ required (f-string syntax).

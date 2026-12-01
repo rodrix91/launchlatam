@@ -13,7 +13,9 @@ from pathlib import Path
 from urllib.parse import unquote, urljoin, urlsplit
 from xml.etree import ElementTree
 
-BASE = "https://rodrix91.github.io/launchlatam"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from siteconf import BASE  # noqa: E402
+BASE_PATH = urlsplit(BASE).path.rstrip("/")
 # The URL scan collects a visitor-supplied target and sends it to this Worker.
 # Pin its approved destination in read-only artifact CI to prevent silent
 # redirection to another operator if HTML is accidentally changed.
@@ -209,7 +211,7 @@ def check(root: Path) -> list[str]:
     if manifest.is_file():
         try:
             m = json.loads(manifest.read_text(encoding="utf-8"))
-            require(m.get("start_url") == "/launchlatam/", "Wrong manifest start_url")
+            require(m.get("start_url") == BASE_PATH + "/", "Wrong manifest start_url")
         except json.JSONDecodeError as exc:
             failures.append(f"Invalid web manifest: {exc}")
     return failures

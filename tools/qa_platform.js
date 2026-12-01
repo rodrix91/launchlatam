@@ -7,7 +7,7 @@
 //                                         -> local site + API requests proxied to `wrangler dev` with flags on (TEST rows, local D1)
 // GoatCounter is stubbed so QA never pollutes analytics.
 const { chromium } = require('playwright'); const fs = require('fs'); const path = require('path');
-const MODE = process.argv[2] || 'local'; const BASE = 'https://rodrix91.github.io/launchlatam'; const SITE = process.env.SITE_DIR || path.join(__dirname, '..', 'site');
+const MODE = process.argv[2] || 'local'; const BASE = (process.env.BASE || 'https://launchlatam.pages.dev').replace(/\/$/, ''); const BASE_PATH = new URL(BASE).pathname.replace(/\/$/, ''); const ORIGIN = new URL(BASE).origin; const stripBase = p => (BASE_PATH && p.startsWith(BASE_PATH) ? p.slice(BASE_PATH.length) : p) || '/'; const SITE = process.env.SITE_DIR || path.join(__dirname, '..', 'site');
 const API = 'https://launchlatam-api.rodrixlabs-launchlatam-cloudflare.workers.dev'; const PROXY = process.env.API_PROXY;
 const MIME = { html: 'text/html; charset=utf-8', js: 'application/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', xml: 'application/xml', json: 'application/json', woff2: 'font/woff2' };
 const res = []; const ok = (n, p, i = '') => { res.push(p); console.log((p ? 'PASS' : 'FAIL'), n, i); };
@@ -19,7 +19,7 @@ async function setup(ctx, errs, posts) {
   await pg.route('https://gc.zgo.at/**', r => r.fulfill({ contentType: 'application/javascript', body: 'window.__gc=[];window.goatcounter={count:function(o){window.__gc.push(o.path)}};' }));
   await pg.route('https://*.goatcounter.com/**', r => r.fulfill({ status: 204, body: '' }));
   if (!MODE.startsWith('live')) await pg.route(BASE + '/**', r => {
-    let rel = new URL(r.request().url()).pathname.replace(/^\/launchlatam/, ''); if (rel.endsWith('/')) rel += 'index.html';
+    let rel = stripBase(new URL(r.request().url()).pathname); if (rel.endsWith('/')) rel += 'index.html';
     const f = path.join(SITE, rel); if (!fs.existsSync(f)) return r.fulfill({ status: 404, body: 'nf' });
     r.fulfill({ status: 200, contentType: MIME[f.split('.').pop()] || 'application/octet-stream', body: fs.readFileSync(f) });
   });

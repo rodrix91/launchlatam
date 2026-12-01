@@ -21,4 +21,4 @@ Allow: /
 User-agent: Bingbot
 Allow: /
 
-Sitemap: https://rodrix91.github.io/launchlatam/sitemap.xml
+Sitemap: https://launchlatam.pages.dev/sitemap.xml

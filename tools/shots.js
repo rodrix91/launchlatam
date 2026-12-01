@@ -1,7 +1,7 @@
 const { chromium } = require('playwright');
 (async () => {
   const b = await chromium.launch();
-  const U = process.env.U || 'http://localhost:8099/launchlatam/';
+  const U = process.env.U || 'http://localhost:8099/';
   const out = '/workspace/launchlatam/shots/';
   const errs = [];
   // OG image

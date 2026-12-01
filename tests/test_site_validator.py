@@ -45,7 +45,7 @@ class SiteValidationTests(unittest.TestCase):
         ET.ElementTree(doc).write(self.sitemap, encoding="unicode", xml_declaration=True)
         (self.root / "robots.txt").write_text(f"Sitemap: {BASE}/sitemap.xml\n", encoding="utf-8")
         (self.root / "site.webmanifest").write_text(
-            json.dumps({"name": "Fixture", "start_url": "/launchlatam/"}), encoding="utf-8"
+            json.dumps({"name": "Fixture", "start_url": site_check.BASE_PATH + "/"}), encoding="utf-8"
         )
 
     @staticmethod
@@ -129,7 +129,7 @@ class SiteValidationTests(unittest.TestCase):
         self.assertEqual(site_check.check(self.root), [])
 
     def test_valid_root_relative_project_link_is_checked(self) -> None:
-        self.mutate("/", f'{BASE}/en/', "/launchlatam/en/#intro")
+        self.mutate("/", f'{BASE}/en/', site_check.BASE_PATH + "/en/#intro")
         self.assertEqual(site_check.check(self.root), [])
 
     def test_missing_document_relative_link_is_reported(self) -> None:
@@ -142,7 +142,9 @@ class SiteValidationTests(unittest.TestCase):
 
     def test_relative_parent_navigation_outside_site_is_unsafe(self) -> None:
         self.mutate("/", f'{BASE}/en/', "../outside/")
-        self.assert_reports("Unsafe local URL path outside project")
+        # Under a sub-path base (GitHub Pages) "../" escapes the project; at a root base the URL
+        # normalizes back to "/outside/", which must still be flagged as a broken internal link.
+        self.assert_reports("Unsafe local URL path outside project" if site_check.BASE_PATH else "Broken internal link")
 
     def test_encoded_relative_parent_traversal_is_unsafe(self) -> None:
         self.mutate("/", f'{BASE}/en/', "%2e%2e/%2e%2e/secret")
@@ -167,12 +169,12 @@ class SiteValidationTests(unittest.TestCase):
 
     def test_protocol_relative_internal_link_is_verified(self) -> None:
         self.mutate("/", f'<a href="{BASE}/en/"',
-                    '<a href="//rodrix91.github.io/launchlatam/en/"')
+                    '<a href="' + BASE.split(':', 1)[1] + '/en/"')
         self.assertEqual(site_check.check(self.root), [])
 
     def test_missing_protocol_relative_internal_link_is_reported(self) -> None:
         self.mutate("/", f'<a href="{BASE}/en/"',
-                    '<a href="//rodrix91.github.io/launchlatam/absent/"')
+                    '<a href="' + BASE.split(':', 1)[1] + '/absent/"')
         self.assert_reports("Broken internal link")
 
     def test_protocol_relative_external_link_is_ignored_without_network(self) -> None:

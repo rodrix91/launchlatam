@@ -33,4 +33,20 @@ Access/deletion: `show` the row, then `delete <id> --yes`. The `events` table ho
 
 ## QA before deploys
 `python3 tools/check_site.py`, `python3 -m unittest discover -s tests`, `(cd api && npm test)`, `(cd worker && npm test)` on Node 22,
-`node tools/qa_platform.js local` (and `live` after deploying).
+`node tools/qa_platform.js local` (and `live-on` after deploying; it writes TEST rows, delete them).
+After deploying: `node tools/qa_launch.js live`, `qa_blog.js live`, `qa_share.js live`, `qa_whop.js`, `qa_redirects.js`.
+All QA scripts take the base from `BASE` (default `https://launchlatam.pages.dev`); `qa_redirects.js` also reads `OLD_BASE`.
+
+## Hosting and deploy (since 2026-11-30)
+- Site: Cloudflare Pages project `launchlatam` → **https://launchlatam.pages.dev/** (free plan, LaunchLatam account).
+  `./deploy.sh` = build + `tools/check_site.py` + `wrangler pages deploy site` (through `/workspace/quiposa/tools/wr.sh`)
+  + redirect stubs to `gh-pages`. `SKIP_GH=1 ./deploy.sh` publishes only Pages.
+- Base URL: only in `siteconf.py` (`BASE`, `OLD_BASE`, `PAGES_PROJECT`; all env-overridable). Article bodies in
+  `content.py` use the `@BASE@` placeholder. A custom domain later = change `BASE`, add the origin to both Workers'
+  `ALLOWED_ORIGINS`, redeploy.
+- Old URL `https://rodrix91.github.io/launchlatam/*`: stubs (meta refresh + canonical + JS keeping ?query#hash). Keep them
+  at least 12 months. Whop's post-purchase redirect must be moved to `https://launchlatam.pages.dev/pedido/`.
+- Worker origins: API and URL-scan Worker accept `https://launchlatam.pages.dev` and, during the transition,
+  `https://rodrix91.github.io`. Remove the old one once Whop and published links point to the new domain.
+- GoatCounter has no host filter; `tools/gc_kpis.py` folds old `/launchlatam/...` paths into the new root paths.
+- Pages rollback: Cloudflare dashboard → Pages → launchlatam → Deployments, or redeploy an older commit.
