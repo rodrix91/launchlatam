@@ -117,7 +117,7 @@ function gcEvent(name){try{if(window.goatcounter&&window.goatcounter.count)windo
 function gcRef(name){if(REF)gcEvent(name+"/"+REF)}
 function bucket(sc){return sc>=80?"80-100":sc>=50?"50-79":"0-49"}
 // Post-scan CTA: findings -> Fix Pack; clean -> Launch or free newsletter (no paid fix offer).
-var WL={fix:"https://whop.com/checkout/plan_zaTKde6gNjQM2",launch:"https://whop.com/checkout/plan_klbC3rVIhgyog",news:"https://whop.com/checkout/plan_rO1ouDQJcQy2D"};
+var WL={fix:"https://whop.com/checkout/plan_piOLtMVL76dAx",launch:"https://whop.com/checkout/plan_UGMauz38tKkaT",news:"https://whop.com/checkout/plan_rO1ouDQJcQy2D"};
 function wl(k){return REF?withRef(WL[k],REF):WL[k]}
 function plans(){return document.getElementById("precios")?"#precios":SITE+({es:"/",pt:"/pt/",en:"/en/"}[L]||"/")+"#precios"}
 function ctas(hasFindings,scanText,sev,pref){pref=pref||"";

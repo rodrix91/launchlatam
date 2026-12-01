@@ -4,8 +4,8 @@
 const { chromium } = require('playwright'); const fs = require('fs'); const path = require('path');
 const MODE = process.argv[2] || 'local'; const BASE = 'https://rodrix91.github.io/launchlatam'; const SITE = path.join(__dirname, '..', 'site');
 const WORKER = 'https://launchlatam-urlscan.rodrixlabs-launchlatam-cloudflare.workers.dev';
-const FIX = 'https://whop.com/checkout/plan_zaTKde6gNjQM2';
-const PLANS = ['2WjdjdlCxW2uV', 'CcT1YHEXdjCOq', 'GV6POEXZk97P9', 'aZyftwaVpIhup', 'klbC3rVIhgyog', 'rO1ouDQJcQy2D', 'zaTKde6gNjQM2'];
+const FIX = 'https://whop.com/checkout/plan_piOLtMVL76dAx';
+const PLANS = ['piOLtMVL76dAx', 'UGMauz38tKkaT', 't6dbTisrUWPgl', 'K1J2c5WGRJ8Yc', 'n0Z3I4XdzCcu2', '7wGfi5iJUIHOB', 'rO1ouDQJcQy2D']; // LaunchLatam business (2026-11-30) + newsletter (still on its original plan)
 const SP = { es: 'En modo repo, el escaneo corre en tu navegador contra repos públicos de GitHub y tu código nunca pasa por nuestros servidores. En modo URL, la consulta pasa por nuestro relay, que no guarda ni registra nada.',
   pt: 'No modo repo, o scan roda no seu navegador sobre repos públicos do GitHub e seu código nunca passa pelos nossos servidores. No modo URL, a consulta passa pelo nosso relay, que não guarda nem registra nada.' };
 const DISC = { es: /chequeo automático, no auditoría/i, pt: /verificação automática, não auditoria/i };
@@ -124,7 +124,7 @@ const scanLoaded = reqs => reqs.some(u => u === BASE + '/assets/scan.js');
     await pg.evaluate(() => document.addEventListener('click', e => e.preventDefault())); await pg.click('#scan-out .ctas a[data-gc]');
     const g = await pg.evaluate(() => window.__gc || []); const f = await pg.evaluate(() => [...document.querySelectorAll('#scan-out .ctas a')].map(x => x.getAttribute('href')));
     ok('escaneo' + q, 'events unchanged (no blog attribution)', g.includes('scan_run') && !g.some(x => /blog-/.test(x)) && g.some(x => /^cta_click\/(findings|clean)\//.test(x)), g.join(','));
-    ok('escaneo' + q, 'CTA links unchanged (no ref, #precios local)', f.includes(FIX) || f.some(x => /plan_klbC3rVIhgyog$/.test(x)), f.join(' '));
+    ok('escaneo' + q, 'CTA links unchanged (no ref, #precios local)', f.includes(FIX) || f.some(x => /plan_UGMauz38tKkaT$/.test(x)), f.join(' '));
     ok('escaneo' + q, '0 JS/CSP errors', errs.length === 0, errs.join(' | ')); await ctx.close();
   }
   for (const o of OTHERS) {

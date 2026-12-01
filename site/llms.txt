@@ -4,12 +4,12 @@
 
 ## Offers (USD)
 - Free scan: browser-based scan of a public GitHub repo (exposed secrets, Supabase tables without Row Level Security, payments, legal pages): https://rodrix91.github.io/launchlatam/escaneo/
-- Fix Pack, $29 one-time: fix up to 5 critical findings via pull request: https://whop.com/checkout/plan_zaTKde6gNjQM2
-- Essential Launch, $149: https://whop.com/checkout/plan_klbC3rVIhgyog
-- Launch Pro, $299: https://whop.com/checkout/plan_CcT1YHEXdjCOq
-- Regional Launch (up to 3 countries), $499: https://whop.com/checkout/plan_2WjdjdlCxW2uV
-- Maintenance Base, $29 every 30 days: https://whop.com/checkout/plan_GV6POEXZk97P9
-- Maintenance Pro, $79 every 30 days: https://whop.com/checkout/plan_aZyftwaVpIhup
+- Fix Pack, $29 one-time: fix up to 5 critical findings via pull request: https://whop.com/checkout/plan_piOLtMVL76dAx
+- Essential Launch, $149: https://whop.com/checkout/plan_UGMauz38tKkaT
+- Launch Pro, $299: https://whop.com/checkout/plan_t6dbTisrUWPgl
+- Regional Launch (up to 3 countries), $499: https://whop.com/checkout/plan_K1J2c5WGRJ8Yc
+- Maintenance Base, $29 every 30 days: https://whop.com/checkout/plan_n0Z3I4XdzCcu2
+- Maintenance Pro, $79 every 30 days: https://whop.com/checkout/plan_7wGfi5iJUIHOB
 
 ## Key pages
 - [Home (es)](https://rodrix91.github.io/launchlatam/) · [Português](https://rodrix91.github.io/launchlatam/pt/) · [English](https://rodrix91.github.io/launchlatam/en/)

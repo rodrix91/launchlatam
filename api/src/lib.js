@@ -104,6 +104,18 @@ export function cleanWhopId(v, required) {
   if (!/^[A-Za-z0-9_-]{3,64}$/.test(s)) throw new HttpError(400, "invalid_order_id");
   return s;
 }
+// Ids Whop appends to the post-purchase redirect (optional). Unknown shapes are dropped, never rejected.
+export function cleanWhopRefs(w) {
+  const o = { payment: null, membership: null, checkout: null, plan: null, status: null };
+  if (!w || typeof w !== "object") return o;
+  const id = (v, re) => typeof v === "string" && re.test(v.trim()) ? v.trim() : null;
+  o.payment = id(w.payment_id, /^(pay|R)_[A-Za-z0-9]{3,60}$/);
+  o.membership = id(w.membership_id, /^mem_[A-Za-z0-9]{3,60}$/);
+  o.checkout = id(w.checkout_id, /^chs_[A-Za-z0-9]{3,60}$/);
+  o.plan = id(w.plan_id, /^plan_[A-Za-z0-9]{3,60}$/);
+  o.status = id(w.status, /^[a-z_]{3,20}$/);
+  return o;
+}
 const cleanLang = v => LANGS.includes(v) ? v : "es";
 const cleanRef = v => typeof v === "string" && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(v) ? v : "";
 
@@ -184,9 +196,10 @@ async function publicPost(request, env, okOrigin, kind) {
   const notes = cleanText(b.notes, 1000, "invalid_notes");
   const dup = await db.prepare("SELECT id FROM orders WHERE whop_order_id = ?1").bind(whop).first();
   if (dup) throw new HttpError(409, "order_already_received");
+  const wr = cleanWhopRefs(b.whop);
   const id = newId("ord"); const t = now();
-  await db.prepare("INSERT INTO orders (id,whop_order_id,email,target,plan,status,notes,lang,source,consent_version,is_test,created_at,updated_at) VALUES (?1,?2,?3,?4,?5,'new',?6,?7,'intake_form',?8,?9,?10,?10)")
-    .bind(id, whop, email, target, plan, notes, lang, cv, isTest, t).run();
+  await db.prepare("INSERT INTO orders (id,whop_order_id,email,target,plan,status,notes,lang,source,consent_version,is_test,created_at,updated_at,whop_payment_id,whop_membership_id,whop_checkout_id,whop_plan_id,whop_status) VALUES (?1,?2,?3,?4,?5,'new',?6,?7,'intake_form',?8,?9,?10,?10,?11,?12,?13,?14,?15)")
+    .bind(id, whop, email, target, plan, notes, lang, cv, isTest, t, wr.payment, wr.membership, wr.checkout, wr.plan, wr.status).run();
   await logEvent(db, "order.created", id, "intake_form" + (isTest ? ",test" : ""));
   return { ok: true, id };
 }

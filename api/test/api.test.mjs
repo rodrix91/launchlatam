@@ -26,7 +26,7 @@ test("health, config, catalog", async () => {
   r = await call(e, "/config"); assert.deepEqual([r.body.lead_form, r.body.order_intake], [false, false]);
   assert.equal(r.headers.get("Access-Control-Allow-Origin"), SITE);
   r = await call(e, "/catalog"); assert.equal(r.body.items.length, 7);
-  assert.deepEqual(r.body.items.find(x => x.id === "fix"), { id: "fix", name_es: "Fix Pack", name_pt: "Fix Pack", name_en: "Fix Pack", kind: "one_time", price_usd: 29, checkout_url: "https://whop.com/checkout/plan_zaTKde6gNjQM2" });
+  assert.deepEqual(r.body.items.find(x => x.id === "fix"), { id: "fix", name_es: "Fix Pack", name_pt: "Fix Pack", name_en: "Fix Pack", kind: "one_time", price_usd: 29, checkout_url: "https://whop.com/checkout/plan_piOLtMVL76dAx" });
 });
 
 test("CORS only for the site; security headers present", async () => {
@@ -64,6 +64,17 @@ test("order intake: happy path, duplicate, validation, consent, origin", async (
   const ev = e.DB.raw.prepare("SELECT type, detail FROM events").all();
   assert.deepEqual(ev.map(x => x.type), ["order.created"]);
   assert.ok(!JSON.stringify(ev).includes("example.com"), "events hold no personal data");
+});
+
+test("order intake stores Whop redirect ids and drops malformed ones", async () => {
+  const e = env();
+  const r = await call(e, "/order-intake", { method: "POST", body: { ...ORDER, order_id: "pay_ABC123xyz", whop: { payment_id: "pay_ABC123xyz", membership_id: "mem_Q1w2E3", checkout_id: "chs_9z8y7x", plan_id: "plan_piOLtMVL76dAx", status: "success" } } });
+  assert.equal(r.status, 201);
+  const row = e.DB.raw.prepare("SELECT * FROM orders").get();
+  assert.deepEqual([row.whop_payment_id, row.whop_membership_id, row.whop_checkout_id, row.whop_plan_id, row.whop_status], ["pay_ABC123xyz", "mem_Q1w2E3", "chs_9z8y7x", "plan_piOLtMVL76dAx", "success"]);
+  await call(e, "/order-intake", { method: "POST", body: { ...ORDER, order_id: "TEST-2", whop: { payment_id: "<script>", membership_id: "x".repeat(200), status: "DROP TABLE" } } });
+  const row2 = e.DB.raw.prepare("SELECT * FROM orders WHERE whop_order_id='TEST-2'").get();
+  assert.deepEqual([row2.whop_payment_id, row2.whop_membership_id, row2.whop_status], [null, null, null]);
 });
 
 test("is_test only honoured for reserved example domains", async () => {

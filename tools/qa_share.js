@@ -4,7 +4,7 @@
 const { chromium } = require('playwright'); const fs = require('fs'); const path = require('path');
 const MODE = process.argv[2] || 'local'; const BASE = 'https://rodrix91.github.io/launchlatam'; const SITE = path.join(__dirname, '..', 'site');
 const WORKER = 'https://launchlatam-urlscan.rodrixlabs-launchlatam-cloudflare.workers.dev';
-const FIX = 'https://whop.com/checkout/plan_zaTKde6gNjQM2';
+const FIX = 'https://whop.com/checkout/plan_piOLtMVL76dAx';
 const L = {
   es: { p: '/escaneo/', disc: 'Chequeo automático, no auditoría.', badge: 'Revisado con LaunchLatam', bR: 'Copiar informe', bB: 'Copiar insignia', scan: BASE + '/escaneo/?ref=badge', h: 'Informe de LaunchLatam', fix: 'Cómo corregirlo', real: 'https://www.python.org' },
   pt: { p: '/pt/', disc: 'Verificação automática, não auditoria.', badge: 'Revisado com LaunchLatam', bR: 'Copiar relatório', bB: 'Copiar selo', scan: BASE + '/pt/?ref=badge#escaneo', h: 'Relatório do LaunchLatam', fix: 'Como corrigir', real: 'https://www.debian.org' },

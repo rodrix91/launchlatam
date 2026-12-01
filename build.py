@@ -8,12 +8,12 @@ MAIL = "rodrixlabs@mail.grokbot.com"
 # T-101 analytics: GoatCounter site code (the "CODIGO" in https://CODIGO.goatcounter.com). Empty = analytics fully omitted.
 GOATCOUNTER = os.environ.get("GOATCOUNTER", "launchlatam")
 W = {  # Whop checkout links
- "fix": "https://whop.com/checkout/plan_zaTKde6gNjQM2",
- "l149": "https://whop.com/checkout/plan_klbC3rVIhgyog",
- "l299": "https://whop.com/checkout/plan_CcT1YHEXdjCOq",
- "l499": "https://whop.com/checkout/plan_2WjdjdlCxW2uV",
- "m29": "https://whop.com/checkout/plan_GV6POEXZk97P9",
- "m79": "https://whop.com/checkout/plan_aZyftwaVpIhup",
+ "fix": "https://whop.com/checkout/plan_piOLtMVL76dAx",
+ "l149": "https://whop.com/checkout/plan_UGMauz38tKkaT",
+ "l299": "https://whop.com/checkout/plan_t6dbTisrUWPgl",
+ "l499": "https://whop.com/checkout/plan_K1J2c5WGRJ8Yc",
+ "m29": "https://whop.com/checkout/plan_n0Z3I4XdzCcu2",
+ "m79": "https://whop.com/checkout/plan_7wGfi5iJUIHOB",
  "news": "https://whop.com/checkout/plan_rO1ouDQJcQy2D",
 }
 SRC = {
@@ -507,7 +507,7 @@ def plan_options(lang):
     c = C[lang]; per = {"es": " / mes", "pt": " / mês", "en": " / month"}[lang]
     t = {x[4]: (x[0], x[1], "") for x in c["tiers"]}; t[c["ess"][3]] = (c["ess"][0], c["ess"][1], "")
     for sname, sprice, _d, key in c["subs"]: t[key] = (sname, sprice, per)
-    return "".join(f'<option value="{k}">{html.escape(t[k][0])} · USD {t[k][1]}{t[k][2]}</option>' for k in ("fix", "l149", "l299", "l499", "m29", "m79") if k in t)
+    return "".join(f'<option value="{k}" data-whop="{W[k].rsplit("/", 1)[-1]}">{html.escape(t[k][0])} · USD {t[k][1]}{t[k][2]}</option>' for k in ("fix", "l149", "l299", "l499", "m29", "m79") if k in t)
 for lang, path in PEDIDO.items():
     x = PT[lang]
     steps = "".join(f"<li>{st}</li>" for st in x["s"])

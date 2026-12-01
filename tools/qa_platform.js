@@ -66,6 +66,25 @@ async function setup(ctx, errs, posts) {
       await ctx.close();
     }
   }
+  // Whop post-purchase redirect parameters are prefilled and sent with the order.
+  if (on) { const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } }); const errs = [], posts = [];
+    const pg = await setup(ctx, errs, posts); const sent = [];
+    pg.on('request', r => { if (r.method() === 'POST' && r.url().endsWith('/order-intake')) sent.push(JSON.parse(r.postData() || '{}')); });
+    const pay = 'pay_TEST' + Date.now().toString(36);
+    await pg.goto(BASE + '/pedido/?receipt_id=' + pay + '&membership_id=mem_TESTqa1&state_id=chs_TESTqa1&plan_id=plan_UGMauz38tKkaT&checkout_status=success', { waitUntil: 'networkidle' });
+    await pg.waitForTimeout(400);
+    ok('whop redirect: order id prefilled', (await pg.inputValue('#i-oid')) === pay);
+    ok('whop redirect: plan from plan_id', (await pg.inputValue('#i-pl')) === 'l149');
+    await pg.fill('#i-em', 'qa+whop@example.com'); await pg.fill('#i-tg', 'https://github.com/rodrix91/launchlatam'); await pg.check('input[name=consent]');
+    await pg.click('button[type=submit]');
+    await pg.waitForFunction(() => /\(ord_/.test(document.getElementById('intake-status').textContent), null, { timeout: 8000 }).catch(() => {});
+    ok('whop redirect: order accepted', /\(ord_[a-z0-9]{16}\)/.test(await pg.textContent('#intake-status')));
+    const w = (sent[0] || {}).whop || {};
+    ok('whop redirect: ids sent', w.payment_id === pay && w.membership_id === 'mem_TESTqa1' && w.checkout_id === 'chs_TESTqa1' && w.plan_id === 'plan_UGMauz38tKkaT' && w.status === 'success', JSON.stringify(w));
+    await pg.goto(BASE + '/pedido/?payment=pay_x1y2z3&status=failed', { waitUntil: 'networkidle' }); await pg.waitForTimeout(300);
+    ok('whop redirect: failed payment warned', /no se completó/.test(await pg.textContent('#intake-status')));
+    ok('whop redirect: no console errors', errs.length === 0, errs.join(' | '));
+    await ctx.close(); }
   // Lead capture after a scan result (repo mode, GitHub API stubbed with a tiny fake repo).
   { const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } }); const errs = [], posts = [];
     const pg = await setup(ctx, errs, posts);
