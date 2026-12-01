@@ -33,10 +33,10 @@ URLSCAN_CONNECT = (" " + URLSCAN_WORKER) if URLSCAN_WORKER else ""
 # Platform v1 API (Cloudflare Worker + D1, see api/). Pages with a scan form or the order intake form may call it.
 API = os.environ.get("API_ORIGIN", "https://launchlatam-api.rodrixlabs-launchlatam-cloudflare.workers.dev").rstrip("/")
 PRIV_PATH = {"es": "/privacidad/", "pt": "/pt/privacidade/", "en": "/en/privacy/"}
-# Front-end switches for the forms that store personal data. Keep "0" until the privacy update is approved and published;
+# Front-end switches for the forms that store personal data. ON since 2026-11-30 (privacy update published). Set "0" to turn off;
 # then set both here AND in api/wrangler.toml. While "0", pages never contact the API (no meta, no CSP entry, no forms.js).
-FEATURE_LEADS = os.environ.get("FEATURE_LEADS", "0") == "1"
-FEATURE_ORDER_INTAKE = os.environ.get("FEATURE_ORDER_INTAKE", "0") == "1"
+FEATURE_LEADS = os.environ.get("FEATURE_LEADS", "1") == "1"
+FEATURE_ORDER_INTAKE = os.environ.get("FEATURE_ORDER_INTAKE", "1") == "1"
 GC_TAG = f'<script data-goatcounter="https://{GOATCOUNTER}.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>' if GOATCOUNTER else ""
 LOCALES = {"es": ("es-419", "/"), "pt": ("pt-BR", "/pt/"), "en": ("en", "/en/")}
 

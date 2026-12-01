@@ -12,6 +12,7 @@ Stdlib only. See docs/OPERATIONS.md.
   python3 ops/admin.py set-status ord_xxx contacted [--notes "Correo enviado 30-nov"]
   python3 ops/admin.py add-order --email a@b.com --target owner/repo --plan fix [--whop-id R-123] [--lang es] [--test]
   python3 ops/admin.py delete ord_xxx --yes
+  python3 ops/admin.py inbox                 # new orders + new leads (for the daily/inbox routine); exit 0, prints NADA NUEVO if empty
 """
 import argparse, json, os, sys, urllib.request, urllib.error
 
@@ -83,6 +84,7 @@ def main(argv=None):
     ao = sub.add_parser("add-order"); ao.add_argument("--email", required=True); ao.add_argument("--target", required=True)
     ao.add_argument("--plan", required=True); ao.add_argument("--whop-id"); ao.add_argument("--lang", default="es", choices=["es", "pt", "en"])
     ao.add_argument("--notes", default=""); ao.add_argument("--test", action="store_true")
+    ib = sub.add_parser("inbox"); ib.add_argument("--include-test", action="store_true"); ib.add_argument("--full", action="store_true")
     dl = sub.add_parser("delete"); dl.add_argument("id"); dl.add_argument("--yes", action="store_true")
     a = p.parse_args(argv)
 
@@ -109,6 +111,18 @@ def main(argv=None):
             r["test"] = "TEST" if r.get("is_test") else ""
         cols = ["id", "created_at", "status", "plan", "email", "target", "whop_order_id", "test"] if a.cmd == "orders" else ["id", "created_at", "status", "email", "target", "score", "ref", "test"]
         table(items, cols); return
+    if a.cmd == "inbox":
+        t = "&include_test=1" if a.include_test else ""
+        o = call("GET", "/admin/orders?status=new&limit=200" + t)["items"]
+        l = call("GET", "/admin/leads?status=new&limit=200" + t)["items"]
+        if not o and not l:
+            print("NADA NUEVO: 0 pedidos y 0 leads en estado new"); return
+        print(f"PEDIDOS NUEVOS: {len(o)} · LEADS NUEVOS: {len(l)}")
+        for r in o:
+            print(f"- {r['id']} {r['created_at']} plan={r['plan']} email={r['email'] if a.full else mask(r['email'])} target={r['target']} whop={r.get('whop_order_id') or '-'}{' TEST' if r.get('is_test') else ''}")
+        for r in l:
+            print(f"- {r['id']} {r['created_at']} score={r.get('score')} ref={r.get('ref')} email={r['email'] if a.full else mask(r['email'])} target={r.get('target') or '-'}{' TEST' if r.get('is_test') else ''}")
+        return
     if a.cmd == "show":
         print(json.dumps(call("GET", f"/admin/{res(a.id)}/{a.id}")["item"], indent=2, ensure_ascii=False)); return
     if a.cmd == "set-status":

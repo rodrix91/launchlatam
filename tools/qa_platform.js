@@ -1,5 +1,6 @@
 // Platform v1 QA (order intake + lead capture). Usage:
 //   node qa_platform.js live              -> real site + real API: flags off => forms hidden, nothing posted
+//   node qa_platform.js live-on           -> real site + real API with flags on: REAL rows (qa+*@example.com, TEST-* ids); delete afterwards
 //   node qa_platform.js local             -> local site/ under the real origin + real API (/config only)
 //   OUT=/tmp/site-on FEATURE_LEADS=1 FEATURE_ORDER_INTAKE=1 python3 build.py, then
 //   SITE_DIR=/tmp/site-on API_PROXY=http://127.0.0.1:8787 node qa_platform.js local-on
@@ -17,7 +18,7 @@ async function setup(ctx, errs, posts) {
   pg.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push(m.text()); });
   await pg.route('https://gc.zgo.at/**', r => r.fulfill({ contentType: 'application/javascript', body: 'window.__gc=[];window.goatcounter={count:function(o){window.__gc.push(o.path)}};' }));
   await pg.route('https://*.goatcounter.com/**', r => r.fulfill({ status: 204, body: '' }));
-  if (MODE !== 'live') await pg.route(BASE + '/**', r => {
+  if (!MODE.startsWith('live')) await pg.route(BASE + '/**', r => {
     let rel = new URL(r.request().url()).pathname.replace(/^\/launchlatam/, ''); if (rel.endsWith('/')) rel += 'index.html';
     const f = path.join(SITE, rel); if (!fs.existsSync(f)) return r.fulfill({ status: 404, body: 'nf' });
     r.fulfill({ status: 200, contentType: MIME[f.split('.').pop()] || 'application/octet-stream', body: fs.readFileSync(f) });
@@ -33,7 +34,7 @@ async function setup(ctx, errs, posts) {
 }
 (async () => {
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--headless=new'] });
-  const on = MODE === 'local-on';
+  const on = MODE === 'local-on' || MODE === 'live-on';
   for (const [lang, p] of PAGES) {
     for (const vp of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
       const ctx = await b.newContext({ viewport: vp }); const errs = [], posts = [];

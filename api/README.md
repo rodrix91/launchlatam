@@ -7,17 +7,16 @@ Cloudflare Worker + D1 (SQLite), free plan. Live: `https://launchlatam-api.rodri
 | `GET /health` | public | liveness + D1 check |
 | `GET /config` | public (CORS: site) | feature flags for the front end (`lead_form`, `order_intake`, `turnstile_sitekey`) |
 | `GET /catalog` | public (CORS: site) | active services, USD prices, Whop checkout links (seeded from `build.py`) |
-| `POST /lead` | site Origin only | post-scan email report request. **Off** until `FEATURE_LEADS=1` (API and site build) |
-| `POST /order-intake` | site Origin only | post-purchase intake. **Off** until `FEATURE_ORDER_INTAKE=1` (API and site build) |
+| `POST /lead` | site Origin only | post-scan email report request. **On** since 2026-11-30 (`FEATURE_LEADS`) |
+| `POST /order-intake` | site Origin only | post-purchase intake. **On** since 2026-11-30 (`FEATURE_ORDER_INTAKE`) |
 | `/admin/*` | `Authorization: Bearer $ADMIN_TOKEN` | orders, leads, services, events, stats (use `ops/admin.py`) |
 
 Abuse controls on public POSTs: exact-Origin check + CORS allow-list, JSON only, 8 KB body cap, honeypot field `website`,
 consent required, Workers Rate Limiting (5/min per IP; key never stored), optional Turnstile (`TURNSTILE_SECRET`).
 Admin: 60/min, SHA-256 constant-time token compare, no CORS. Responses carry `nosniff`, `X-Frame-Options: DENY`, HSTS, `Cache-Control: no-store`.
 
-Privacy: observability/logs are **off**; the `events` table stores only types and internal ids. Real customer data
-is blocked until the privacy update is approved: public forms are flag-gated and `POST /admin/orders` only accepts
-`test: true` rows while `STORE_CUSTOMER_DATA="0"`.
+Privacy: observability/logs are **off**; the `events` table stores only types and internal ids. Storage of customer
+data is covered by the privacy policy published 2026-11-30 (Cloudflare D1 listed as provider). Flags stay as kill switches.
 
 ## Schema
 `migrations/0001_init.sql` (services, orders, leads, events) and `0002_services_seed.sql` (current catalog; `tests/test_api_catalog.py` fails if it drifts from `build.py`).

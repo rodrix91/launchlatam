@@ -29,9 +29,9 @@ agents ── ops/admin.py ──┘ (/admin/*, bearer token)
 | Hosting | GitHub Pages, branch `gh-pages` | Served at `https://rodrix91.github.io/launchlatam/`, HTTPS enforced. Published by `./deploy.sh` (force-push of `site/`). |
 | Repo scanner | `site/assets/scan.js` | Client-side only; no secrets; GitHub unauthenticated API (60 requests/hour per visitor IP). |
 | URL scanner | `worker/` (Cloudflare Worker `launchlatam-urlscan`) | Free plan. SSRF guard, DoH private-IP check, 10 scans/IP and 6/domain per 10 min (in-memory Durable Object), no storage, no logs. |
-| API + database | `api/` (Worker `launchlatam-api`, D1 `launchlatam-db`) | Free plan. Tables services, orders, leads, events. Public forms flag-gated (off until the privacy update). See `api/README.md`. |
+| API + database | `api/` (Worker `launchlatam-api`, D1 `launchlatam-db`) | Free plan. Tables services, orders, leads, events. Public forms live since 2026-11-30 (flag-gated kill switches). See `api/README.md`. |
 | Ops CLI | `ops/admin.py`, `docs/OPERATIONS.md` | Agents list/update orders and leads; stdlib only. |
-| Order intake page | `/pedido/`, `/pt/pedido/`, `/en/order/` | Next steps + intake form (hidden until `FEATURE_ORDER_INTAKE=1`). Linked from `/gracias/`; ready to be Whop's post-checkout redirect. noindex. |
+| Order intake page | `/pedido/`, `/pt/pedido/`, `/en/order/` | Next steps + intake form (live since 2026-11-30). Linked from `/gracias/`; ready to be Whop's post-checkout redirect. noindex. |
 | Checkout | Whop (7 plans, IDs in `W` in build.py) | Fix Pack USD 29, Launch 149/299/499, maintenance 29/79 per month, free newsletter. Checkout asks for the app/repo URL. |
 | Post-purchase page | `site/gracias/` | Tells the buyer the team writes within 24 business hours from the contact mailbox to request read access to the repo. |
 | Analytics | GoatCounter (`GOATCOUNTER` in build.py) | No cookies. CSP allows only `gc.zgo.at` and `*.goatcounter.com`. |
@@ -40,7 +40,7 @@ agents ── ops/admin.py ──┘ (/admin/*, bearer token)
 ## Data: what is stored where
 
 - This repo / the site: no customer data.
-- D1 (`launchlatam-db`, Cloudflare ENAM): catalog; orders/leads only after the privacy update is approved (until then only TEST rows, deleted after QA); events with ids only.
+- D1 (`launchlatam-db`, Cloudflare ENAM): catalog, orders (intake form or agents), leads (post-scan opt-in), events with ids only. Covered by the privacy policy of 2026-11-30.
 - Repo scan: runs in the visitor's browser; nothing is sent to LaunchLatam.
 - URL scan: the target URL and fetched public files exist only in Worker memory during the request.
 - Whop: buyer name, email, payment, the app/repo URL entered at checkout, newsletter sign-ups.
@@ -64,6 +64,6 @@ agents ── ops/admin.py ──┘ (/admin/*, bearer token)
 
 - Root `robots.txt` at `https://rodrix91.github.io/robots.txt` is 404, so Lighthouse SEO is 92. Fixed only by a custom domain or a user-site repo.
 - No custom domain; the Worker lives on `workers.dev`.
-- No automatic sale notification (no Whop webhook endpoint yet); the API is ready to add `/webhooks/whop` once the seller decision is made. Until the intake form is enabled, order intake depends on someone checking Whop.
+- No automatic sale notification (no Whop webhook endpoint yet); the API is ready to add `/webhooks/whop` once the seller decision is made. New orders are detected with `ops/admin.py inbox` in the daily/inbox routine.
 - `main` protection blocks force-pushes and deletion only; CI runs but does not block direct pushes.
 - `worker/test/worker.test.mjs` expects `https://xn--tienda-n3a.com/` to be rejected. It passes on Node 22 (CI) but fails on Node 24, whose URL parser accepts that label. Pin Node 22 locally or adjust the test after review.
