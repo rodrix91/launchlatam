@@ -22,7 +22,7 @@ export const ORDER_STATUSES = ["new", "contacted", "access_granted", "in_progres
 export const LEAD_STATUSES = ["new", "contacted", "converted", "closed"];
 const LANGS = ["es", "pt", "en"];
 const MAX_BODY = 8192;
-const DEFAULT_ORIGINS = "https://rodrix91.github.io";
+const DEFAULT_ORIGINS = "https://launchlatam.pages.dev,https://rodrix91.github.io";
 
 // ---------- helpers ----------
 const SEC_HEADERS = {

@@ -14,7 +14,7 @@ enabled = false
 
 [vars]
 # Comma-separated list of origins allowed to call /scan (CORS + server-side Origin check).
-ALLOWED_ORIGINS = "https://rodrix91.github.io"
+ALLOWED_ORIGINS = "https://launchlatam.pages.dev,https://rodrix91.github.io"
 # "0" disables the DNS-over-HTTPS private-IP check (keep "1" in production).
 DOH_CHECK = "1"
 # Per-isolate fixed-window limits (scans per 10 minutes).

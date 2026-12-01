@@ -160,3 +160,12 @@ test("unknown routes and methods", async () => {
   assert.equal((await call(e, "/lead")).status, 405);
   assert.equal((await call(e, "/")).status, 200);
 });
+
+test("CORS: default origins allow Cloudflare Pages and the transition GitHub Pages origin only", async () => {
+  for (const o of ["https://launchlatam.pages.dev", "https://rodrix91.github.io"]) {
+    const r = await worker.fetch(req("/config", { origin: o }), env({ ALLOWED_ORIGINS: undefined }), {});
+    assert.equal(r.headers.get("Access-Control-Allow-Origin"), o);
+  }
+  const bad = await worker.fetch(req("/config", { origin: "https://evil.example" }), env({ ALLOWED_ORIGINS: undefined }), {});
+  assert.notEqual(bad.headers.get("Access-Control-Allow-Origin"), "https://evil.example");
+});

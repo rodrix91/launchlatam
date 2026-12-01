@@ -9,7 +9,7 @@ Deploy is manual (`wrangler deploy` from this folder, account ID via `CLOUDFLARE
 `GET /scan?url=<app url>&consent=1` (also `POST /scan` with JSON or form body; the UI uses GET = no CORS preflight).
 
 - `consent=1` is mandatory (UI checkbox: "I own this app or have permission"). The Worker checks only **explicit, own** `url` and `consent` request fields. JSON arrays/objects cannot masquerade as scalar consent values, and inherited `__proto__` fields never grant consent or provide a scan URL. GET, JSON POST and URL-encoded POST retain their supported explicit-field behavior.
-- `Origin` must be in `ALLOWED_ORIGINS` (default `https://rodrix91.github.io`); otherwise 403. CORS echoes only that origin.
+- `Origin` must be in `ALLOWED_ORIGINS` (`wrangler.toml`: `https://launchlatam.pages.dev,https://rodrix91.github.io`; the github.io origin stays during the transition); otherwise 403. CORS echoes only that origin.
 - 200 → `{ok:true, target:{host,https}, scanned:{html:1, js, kb, truncated}, score, findings:[{id, sev, ev?, where?}]}`
 - Errors → `{ok:false, error}`: `consent_required`/`invalid_url` (400), `blocked_target`/`origin_not_allowed` (403),
   `request_too_large` (413, POST body exceeds 4,096 UTF-8 bytes), `rate_limited` (429 + `Retry-After`), `unreachable`/`unresolvable`/`timeout`/`too_many_redirects` (502).
