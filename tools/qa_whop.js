@@ -1,10 +1,10 @@
 // Whop checkout QA (read-only: opens each checkout page, never submits). Usage: node qa_whop.js
 // A non-existent plan also answers HTTP 200 on Whop, so we check the rendered offer: seller, price, and the app/repo field.
 const { chromium } = require('playwright');
-const PLANS = [ // LaunchLatam business biz_YSCoOO900PaK57 (2026-11-30) + newsletter on its original plan
+const PLANS = [ // all in the LaunchLatam business biz_YSCoOO900PaK57 (2026-11-30); news = free product prod_yOSJDllNo6sKW
   ['fix', 'piOLtMVL76dAx', '29', true], ['l149', 'UGMauz38tKkaT', '149', true], ['l299', 't6dbTisrUWPgl', '299', true],
   ['l499', 'K1J2c5WGRJ8Yc', '499', true], ['m29', 'n0Z3I4XdzCcu2', '29', true], ['m79', '7wGfi5iJUIHOB', '79', true],
-  ['news', 'rO1ouDQJcQy2D', null, false],
+  ['news', '7H8t4KYzcCwLS', 'free', true],
 ];
 // Whop localizes the price by visitor IP (from Bolivia it shows BOB with the USD rate), so accept $N or the converted amount.
 const num = x => +x.replace(/\./g, '').replace(',', '.');
@@ -24,11 +24,12 @@ const res = []; const ok = (n, p, i = '') => { res.push(p); console.log((p ? 'PA
     await pg.waitForFunction(() => document.body && /LaunchLatam|\d/.test(document.body.innerText) && /(\$|USD|BOB|ARS|PYG)/.test(document.body.innerText), null, { timeout: 25000 }).catch(() => {});
     await pg.waitForTimeout(3000);
     const t = await pg.evaluate(() => document.body.innerText);
-    if (price) ok(`${key} price = USD ${price}`, priceOk(t, +price), (t.match(/[\d.,]+\s?(BOB|USD)|\$\s?[\d.,]+/) || [''])[0]);
+    if (price === 'free') ok(`${key} price Free`, /\b(Free|Gratis|Grátis)\b/i.test(t), (t.match(/\b(Free|Gratis|Grátis)\b/i) || [''])[0]);
+    else if (price) ok(`${key} price = USD ${price}`, priceOk(t, +price), (t.match(/[\d.,]+\s?(BOB|USD)|\$\s?[\d.,]+/) || [''])[0]);
     if (ll) {
       ok(`${key} seller LaunchLatam`, /LaunchLatam/i.test(t));
       ok(`${key} no Stack Registry`, !/Stack Registry/i.test(t));
-      ok(`${key} asks app/repo URL`, /URL de tu app o repositorio/i.test(t));
+      if (key !== 'news') ok(`${key} asks app/repo URL`, /URL de tu app o repositorio/i.test(t));
     }
     await ctx.close();
   }

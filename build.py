@@ -14,7 +14,7 @@ W = {  # Whop checkout links
  "l499": "https://whop.com/checkout/plan_K1J2c5WGRJ8Yc",
  "m29": "https://whop.com/checkout/plan_n0Z3I4XdzCcu2",
  "m79": "https://whop.com/checkout/plan_7wGfi5iJUIHOB",
- "news": "https://whop.com/checkout/plan_rO1ouDQJcQy2D",
+ "news": "https://whop.com/checkout/plan_7H8t4KYzcCwLS",
 }
 SRC = {
  "sym": "https://www.symbioticsec.ai/blog/we-scanned-1-072-vibe-coded-apps-98-had-security-flaws",

@@ -5,7 +5,7 @@ const { chromium } = require('playwright'); const fs = require('fs'); const path
 const MODE = process.argv[2] || 'local'; const BASE = 'https://rodrix91.github.io/launchlatam'; const SITE = path.join(__dirname, '..', 'site');
 const WORKER = 'https://launchlatam-urlscan.rodrixlabs-launchlatam-cloudflare.workers.dev';
 const FIX = 'https://whop.com/checkout/plan_piOLtMVL76dAx';
-const PLANS = ['piOLtMVL76dAx', 'UGMauz38tKkaT', 't6dbTisrUWPgl', 'K1J2c5WGRJ8Yc', 'n0Z3I4XdzCcu2', '7wGfi5iJUIHOB', 'rO1ouDQJcQy2D']; // LaunchLatam business (2026-11-30) + newsletter (still on its original plan)
+const PLANS = ['piOLtMVL76dAx', 'UGMauz38tKkaT', 't6dbTisrUWPgl', 'K1J2c5WGRJ8Yc', 'n0Z3I4XdzCcu2', '7wGfi5iJUIHOB', '7H8t4KYzcCwLS']; // all 7 plans in the LaunchLatam Whop business (2026-11-30)
 const SP = { es: 'En modo repo, el escaneo corre en tu navegador contra repos públicos de GitHub y tu código nunca pasa por nuestros servidores. En modo URL, la consulta pasa por nuestro relay, que no guarda ni registra nada.',
   pt: 'No modo repo, o scan roda no seu navegador sobre repos públicos do GitHub e seu código nunca passa pelos nossos servidores. No modo URL, a consulta passa pelo nosso relay, que não guarda nem registra nada.' };
 const DISC = { es: /chequeo automático, no auditoría/i, pt: /verificação automática, não auditoria/i };
