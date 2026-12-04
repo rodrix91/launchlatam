@@ -103,13 +103,13 @@ def foot(lang, tag, news, legal, links):
 FOOT = {
  "es": foot("es","Dejamos tu app hecha con IA lista para lanzar y cobrar en Latinoamérica.","Boletín semanal: seguridad, cobros y lanzamiento de apps hechas con IA. Sin spam, te das de baja cuando quieras.",
    f'<li><a href="{BASE}/terminos/">Términos</a></li><li><a href="{BASE}/privacidad/">Privacidad</a></li><li><a href="{BASE}/devoluciones/">Devoluciones</a></li><li><a href="{BASE}/cancelacion/">Cancelación</a></li>',
-   f'<li><a href="{BASE}/blog/">Blog</a></li><li><a href="{BASE}/sobre/">Sobre nosotros</a></li><li><a href="{BASE}/escaneo/">Escaneo gratis</a></li><li><a href="{BASE}/llms.txt">llms.txt</a></li>'),
+   f'<li><a href="{BASE}/blog/">Blog</a></li><li><a href="{BASE}/sobre/">Sobre nosotros</a></li><li><a href="{BASE}/escaneo/">Escaneo gratis</a></li><li><a href="{BASE}/auditoria-seguridad-lovable/">Auditoría de seguridad Lovable</a></li><li><a href="{BASE}/llms.txt">llms.txt</a></li>'),
  "pt": foot("pt","Deixamos seu app feito com IA pronto para lançar e cobrar na América Latina.","Boletim semanal (em espanhol): segurança, pagamentos e lançamento de apps feitos com IA.",
    f'<li><a href="{BASE}/pt/termos/">Termos</a></li><li><a href="{BASE}/pt/privacidade/">Privacidade</a></li><li><a href="{BASE}/pt/reembolsos/">Reembolsos</a></li><li><a href="{BASE}/pt/cancelamento/">Cancelamento</a></li>',
-   f'<li><a href="{BASE}/pt/blog/">Blog</a></li><li><a href="{BASE}/pt/sobre/">Sobre nós</a></li><li><a href="{BASE}/pt/#escaneo">Scan grátis</a></li>'),
+   f'<li><a href="{BASE}/pt/blog/">Blog</a></li><li><a href="{BASE}/pt/sobre/">Sobre nós</a></li><li><a href="{BASE}/pt/#escaneo">Scan grátis</a></li><li><a href="{BASE}/pt/auditoria-seguranca-lovable/">Auditoria de segurança Lovable</a></li>'),
  "en": foot("en","We make your AI-built app ready to launch and get paid in Latin America.","Weekly newsletter (in Spanish): security, payments and launching AI-built apps.",
    f'<li><a href="{BASE}/en/terms/">Terms</a></li><li><a href="{BASE}/en/privacy/">Privacy</a></li><li><a href="{BASE}/en/refunds/">Refunds</a></li><li><a href="{BASE}/en/cancellation/">Cancellation</a></li>',
-   f'<li><a href="{BASE}/en/blog/">Blog</a></li><li><a href="{BASE}/en/about/">About</a></li><li><a href="{BASE}/en/#escaneo">Free scan</a></li>'),
+   f'<li><a href="{BASE}/en/blog/">Blog</a></li><li><a href="{BASE}/en/about/">About</a></li><li><a href="{BASE}/en/#escaneo">Free scan</a></li><li><a href="{BASE}/en/lovable-security-audit/">Lovable security audit</a></li>'),
 }
 
 # ---------- HOME COPY ----------
@@ -436,6 +436,29 @@ for l in LOCALES:
     write(LOCALES[l][1], home(l)); urls.append((LOCALES[l][1], "1.0"))
 write("/escaneo/", page("es", "/escaneo/", "Escaneo de seguridad gratis para apps hechas con IA · LaunchLatam", "Escaneá gratis tu repo de GitHub hecho con Lovable, Bolt, Cursor o Replit: secretos expuestos, tablas sin RLS, cobros y páginas legales.", scan_block("es", C["es"], True) + f'<section id="precios"><div class="wrap"><a class="btn p" href="{BASE}/#precios">Ver precios →</a></div></section>'))
 urls.append(("/escaneo/","0.9"))
+# Growth push 2026-12-03: high-intent service landing pages (landings.py), embedded scan with ref=lp-*.
+from landings import LP, LP_ALTS
+def landing(lang):
+    d = LP[lang]; c = C[lang]
+    what = "".join(f'<li><b>{a}.</b> {b}</li>' for a,b in d["what"])
+    how = "".join(f'<li><h3>{a}</h3><p class="muted">{b}</p></li>' for a,b in d["how"])
+    byslug = {p["slug"]: p for p in POSTS}
+    rel = "".join(card(byslug[s], lang) for s in d["rel"] if s in byslug)
+    faq = "".join(f'<details><summary>{q}</summary><p>{a}</p></details>' for q,a in d["faq"])
+    fix = f'{W["fix"]}?ref={d["ref"]}'
+    inner = (f'<p class="mono">{d["k"]}</p><h1 style="font-size:clamp(2rem,4.5vw,3.4rem)">{d["h1"]}</h1><p class="lede">{d["lede"]}</p>'
+             f'<div class="ctas"><a class="btn a" href="#escaneo">{d["c1"]} →</a><a class="btn s" data-gc="fix" href="{fix}" rel="noopener">{d["c2"]}</a></div>'
+             f'<h2>{d["wk"]}</h2><ul>{what}</ul><h2>{d["hk"]}</h2><ol class="route">{how}</ol>'
+             f'<h2>{d["pk"]}</h2><p>{d["price"]}</p><div class="ctas"><a class="btn p" data-gc="fix" href="{fix}" rel="noopener">{d["c2"]}</a><a class="btn s" href="{BASE}{d["order_path"]}">{d["order"]}</a></div>'
+             f'<h2>{d["lk"]}</h2><p class="muted">{d["limits"]}</p>'
+             + scan_block(lang, c, embed=dict(d["scan"], ref=d["ref"]))
+             + f'<h2>FAQ</h2>{faq}<h2>{d["relk"]}</h2><div class="cards">{rel}</div>')
+    sch = [{"@context":"https://schema.org","@type":"Service","name":d["title"].split(" · ")[0],"serviceType":"Security review for AI-built apps (Lovable, Supabase)","provider":{"@type":"Organization","name":"LaunchLatam","url":BASE+"/"},"areaServed":"Latin America","url":BASE+d["path"],
+            "offers":[{"@type":"Offer","name":"Free scan","price":"0","priceCurrency":"USD","url":BASE+d["path"]+"#escaneo"},{"@type":"Offer","name":"Fix Pack","price":"29","priceCurrency":"USD","url":W["fix"]},{"@type":"Offer","name":c["ess"][0],"price":"149","priceCurrency":"USD","url":W["l149"]}]},
+           {"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":q,"acceptedAnswer":{"@type":"Answer","text":a}} for q,a in d["faq"]]}]
+    return prose_page(lang, d["path"], d["title"], d["desc"], inner, LP_ALTS, schema=sch)
+for _l in LP:
+    write(LP[_l]["path"], landing(_l)); urls.append((LP[_l]["path"], "0.9", LP_ALTS))
 # blog (index per language + articles)
 BLOG_ALTS = dict(BLOG_ROOT)
 for lang in LOCALES:
@@ -569,6 +592,7 @@ llms = f"""# LaunchLatam
 ## Key pages
 - [Home (es)]({BASE}/) · [Português]({BASE}/pt/) · [English]({BASE}/en/)
 - [Blog (es)]({BASE}/blog/) · [Blog (pt)]({BASE}/pt/blog/) · [Blog (en)]({BASE}/en/blog/)
+- Security audit for Lovable + Supabase apps from $29: [es]({BASE}/auditoria-seguridad-lovable/) · [pt]({BASE}/pt/auditoria-seguranca-lovable/) · [en]({BASE}/en/lovable-security-audit/)
 """ + "".join(f"- [{p['title']}]({BASE}{post_path(p)}) ({p['lang']}): {p['desc']}\n" for p in POSTS) + f"""
 ## FAQ
 """ + "".join(f"- **{q}** {a}\n" for q,a in C["en"]["faq"]) + f"""
