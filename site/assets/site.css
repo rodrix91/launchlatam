@@ -21,7 +21,7 @@ img,svg{max-width:100%;display:block}a{color:inherit}
 .dock a{color:var(--sal);text-decoration:none;font-size:.92rem;padding:.6rem .95rem;border-radius:999px;white-space:nowrap;min-height:44px;display:flex;align-items:center}
 .dock a:hover{background:var(--volcan-2)}
 .dock a.go{background:var(--achiote);color:#fff;font-weight:700}.dock a.go:hover{background:var(--achiote-ink)}
-.dock .n{font-family:var(--mono);font-size:.68rem;opacity:.75;margin-right:.35rem}
+.dock .n{font-family:var(--mono);font-size:.75rem;opacity:.75;margin-right:.35rem}
 @media (max-width:640px){.dock .hide-s{display:none}}
 /* Hero: visa page */
 .hero{padding:2.5rem 0 4rem;display:grid;grid-template-columns:1.25fr .9fr;gap:3rem;align-items:center}
@@ -39,9 +39,9 @@ h1 em{font-style:normal;color:var(--achiote-ink);background:linear-gradient(tran
 .passport{position:relative;background:var(--volcan);color:var(--sal);border-radius:28px;padding:1.6rem;transform:rotate(1.5deg);box-shadow:0 30px 60px -30px rgba(30,20,18,.8)}
 .passport .row{display:flex;justify-content:space-between;align-items:center;padding:.8rem 0;border-bottom:1px dashed rgba(242,220,192,.25);gap:1rem}
 .passport .row:last-of-type{border-bottom:0}
-.pill{font-family:var(--mono);font-size:.72rem;padding:.25rem .55rem;border-radius:6px;white-space:nowrap}
+.pill{font-family:var(--mono);font-size:.75rem;padding:.25rem .55rem;border-radius:6px;white-space:nowrap}
 .pill.bad{background:#5A1F13;color:#FFB8A3}.pill.ok{background:#173F31;color:var(--jade-l)}
-.stamp{position:absolute;right:-18px;bottom:-26px;width:128px;height:128px;border-radius:50%;border:3px solid var(--achiote);color:var(--achiote);display:grid;place-items:center;text-align:center;font-family:var(--mono);font-weight:700;font-size:.72rem;line-height:1.2;transform:rotate(-14deg);background:var(--arena);animation:stamp .6s .5s both cubic-bezier(.2,1.6,.4,1)}
+.stamp{position:absolute;right:-18px;bottom:-26px;width:128px;height:128px;border-radius:50%;border:3px solid var(--achiote);color:var(--achiote);display:grid;place-items:center;text-align:center;font-family:var(--mono);font-weight:700;font-size:.75rem;line-height:1.2;transform:rotate(-14deg);background:var(--arena);animation:stamp .6s .5s both cubic-bezier(.2,1.6,.4,1)}
 @keyframes stamp{from{opacity:0;transform:rotate(-14deg) scale(1.8)}}
 /* Sections */
 section{padding:4.5rem 0}
@@ -88,8 +88,9 @@ input[type=text],input[type=url],input[type=email]{font:inherit;padding:.85rem 1
 .report{background:var(--volcan);color:var(--sal);border-radius:var(--r);padding:1.5rem;margin-top:1.5rem}
 .report h3{margin-top:0}.finding{padding:.7rem 0;border-bottom:1px dashed rgba(242,220,192,.25)}
 .report a{color:var(--jade-l)}
+.prose .report code{background:var(--volcan-2);color:var(--sal)}
 /* Prose */
-.prose{max-width:70ch}.prose h2{font-size:1.9rem;margin-top:2.4rem}.prose code{font-family:var(--mono);font-size:.88em;background:var(--sal);padding:.1rem .3rem;border-radius:5px}
+.prose{max-width:70ch}.prose h2{font-size:1.9rem;margin-top:2.4rem}.prose code{font-family:var(--mono);font-size:max(.88em,.75rem);background:var(--sal);padding:.1rem .3rem;border-radius:5px}
 .prose pre{background:var(--volcan);color:var(--sal);padding:1rem;border-radius:14px;overflow-x:auto;font-family:var(--mono);font-size:.85rem}
 .prose pre code{background:none;color:inherit;padding:0}
 .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem}@media (max-width:900px){.cards{grid-template-columns:1fr}}
