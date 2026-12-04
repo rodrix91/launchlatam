@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """LaunchLatam static site generator. Run: python3 build.py -> writes ./site"""
-import json, os, html, datetime, re
+import json, os, html, datetime, re, hashlib, shutil, glob as _glob
 from siteconf import BASE, OLD_BASE  # public base URL (see siteconf.py)
 from urllib.parse import urlsplit as _us
 BASE_HOST = _us(BASE).netloc
 BASE_PATH = _us(BASE).path or ""
 ROOT = os.environ.get("OUT", os.path.join(os.path.dirname(os.path.abspath(__file__)), "site"))
+# Fingerprinted public names (hash_static_assets() rewrites these before pages are written).
+CSS_FILE, SCAN_FILE, SCAN_LAZY_FILE = "site.css", "scan.js", "scan-lazy.js"
 TODAY = datetime.date.today().isoformat()
 MAIL = "rodrixlabs@mail.grokbot.com"
 # T-101 analytics: GoatCounter site code (the "CODIGO" in https://CODIGO.goatcounter.com). Empty = analytics fully omitted.
@@ -72,7 +74,7 @@ def page(lang, path, title, desc, body, alts=None, schema=None, dock=None, og=No
     api_meta = f'<meta name="ll-api" content="{API}" data-forms="{BASE}/assets/forms.js" data-privacy="{BASE}{PRIV_PATH[lang]}" data-leads="{int(FEATURE_LEADS)}" data-intake="{int(FEATURE_ORDER_INTAKE)}">' if use_api else ""
     fjs = f'<script src="{BASE}/assets/forms.js" defer></script>' if (use_api and 'id="intake-form"' in body) else ""
     # T-110: blog pages with the embedded scan box load a tiny loader; scan.js is fetched lazily (near the box / on interaction).
-    sjs = "scan-lazy.js" if "data-lazy-scan" in body else "scan.js"
+    sjs = SCAN_LAZY_FILE if "data-lazy-scan" in body else SCAN_FILE
 
     return f'''<!doctype html><html lang="{hl}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{html.escape(title)}</title><meta name="description" content="{html.escape(desc)}">
@@ -83,7 +85,7 @@ def page(lang, path, title, desc, body, alts=None, schema=None, dock=None, og=No
 <meta name="google-site-verification" content="JAC6HnFJKS9AK7ligZgx1ZbeZGZWmVEsYp6LdNs8ibg" />
 <meta name="theme-color" content="#1E1412"><link rel="icon" href="{BASE}/assets/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="{BASE}/fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="{BASE}/assets/site.css">
+<link rel="stylesheet" href="{BASE}/assets/{CSS_FILE}">
 <meta property="og:type" content="website"><meta property="og:site_name" content="LaunchLatam"><meta property="og:title" content="{html.escape(title)}"><meta property="og:description" content="{html.escape(desc)}"><meta property="og:url" content="{url}"><meta property="og:image" content="{ogi}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:locale" content="{hl.replace('-','_')}">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="{ogi}">
 {sch}<script src="{BASE}/assets/{sjs}" defer></script>{fjs}{GC_TAG}</head><body>
@@ -99,7 +101,7 @@ DOCK = {
 def foot(lang, tag, news, legal, links):
     return f'''<footer><div class="wrap fgrid"><div><a class="brand" href="{BASE}{LOCALES[lang][1]}" style="color:var(--sal)">{LOGO}<span>LaunchLatam</span></a><p>{tag}</p><p>{news}</p><div class="news"><a class="btn a" href="{W["news"]}" rel="noopener">{ {"es":"Suscribirme gratis","pt":"Assinar grátis","en":"Subscribe free"}[lang] }</a></div></div>
 <div><p class="mono">{ {"es":"Recursos","pt":"Recursos","en":"Resources"}[lang] }</p><ul>{links}</ul></div><div><p class="mono">Legal</p><ul>{legal}</ul></div></div>
-<div class="wrap"><p style="margin-top:2rem">© 2026 LaunchLatam · <a href="mailto:{MAIL}">{MAIL}</a></p></div></footer>'''
+<div class="wrap"><p style="margin-top:2rem">© 2026 LaunchLatam · <a href="{ {"es":"https://quiposa.pages.dev/","pt":"https://quiposa.pages.dev/","en":"https://quiposa.pages.dev/en/"}[lang] }">{ {"es":"Un producto de Quiposa","pt":"Um produto da Quiposa","en":"A product of Quiposa"}[lang] }</a> · <a href="mailto:{MAIL}">{MAIL}</a></p></div></footer>'''
 FOOT = {
  "es": foot("es","Dejamos tu app hecha con IA lista para lanzar y cobrar en Latinoamérica.","Boletín semanal: seguridad, cobros y lanzamiento de apps hechas con IA. Sin spam, te das de baja cuando quieras.",
    f'<li><a href="{BASE}/terminos/">Términos</a></li><li><a href="{BASE}/privacidad/">Privacidad</a></li><li><a href="{BASE}/devoluciones/">Devoluciones</a></li><li><a href="{BASE}/cancelacion/">Cancelación</a></li>',
@@ -275,21 +277,84 @@ def url_form(lang):
             f'<p class="muted disc">{u["disc"]} <a href="{BASE}{u["tp"]}">{u["terms"]}</a>.</p>'
             f'<p id="url-status" role="status" aria-live="polite" class="mono"></p></form>\n')
 
-def scan_block(lang, c, standalone=False, embed=None):
+
+# T-132 sample report: static, from the real 2026-12-04 scan of the tools/scantest.js
+# test repo (score 82/100, 13 files, findings hdr / pay0 / leg). The published HTML
+# never includes the repo name, URLs, file paths or keys; only the official finding
+# and fix texts from scan.js, which for these three ids carry no evidence paths.
+SAMPLE_SCORE, SAMPLE_FILES = 82, 13
+SAMPLE_UI = {
+ "es": dict(label="Ejemplo · repo de prueba", disc="Chequeo automático, no auditoría.",
+            title="Resultado de ejemplo", score="Puntaje de lanzamiento", files="archivos revisados",
+            fix="Cómo corregirlo", cta="Fix Pack USD 29"),
+ "pt": dict(label="Exemplo · repo de teste", disc="Verificação automática, não auditoria.",
+            title="Resultado de exemplo", score="Pontuação de lançamento", files="arquivos revisados",
+            fix="Como corrigir", cta="Fix Pack USD 29"),
+ "en": dict(label="Example · test repo", disc="Automated check, not an audit.",
+            title="Sample result", score="Launch score", files="files checked",
+            fix="How to fix", cta="Fix Pack USD 29"),
+}
+SAMPLE_SEV = {"es": {"med": "Medio"}, "pt": {"med": "Médio"}, "en": {"med": "Medium"}}
+# Exact copy of scan.js F[id][lang] + FX[id][lang] for the three real findings.
+SAMPLE_ITEMS = [
+ ("med", {
+   "es": ("No hay cabeceras de seguridad (Content-Security-Policy) configuradas en el repo.",
+          "Configurá una Content-Security-Policy y las demás cabeceras de seguridad en tu hosting (vercel.json, netlify.toml o _headers)."),
+   "pt": ("Não há cabeçalhos de segurança (Content-Security-Policy) configurados no repositório.",
+          "Configure uma Content-Security-Policy e os demais cabeçalhos de segurança na sua hospedagem (vercel.json, netlify.toml ou _headers)."),
+   "en": ("No security headers (Content-Security-Policy) configured in the repo.",
+          "Set a Content-Security-Policy and the other security headers in your hosting config (vercel.json, netlify.toml or _headers)."),
+ }),
+ ("med", {
+   "es": ("No detectamos ningún sistema de cobro. Si vas a vender en LatAm, Mercado Pago o un cobro local suele convertir mejor que solo tarjeta internacional.",
+          "Si vas a cobrar en LatAm, sumá un método local (Mercado Pago, Pix u OXXO)."),
+   "pt": ("Não detectamos nenhum sistema de pagamento. Para vender no Brasil, Pix via Mercado Pago ou outro meio local costuma converter melhor.",
+          "Se for cobrar no Brasil ou na América Latina, adicione um meio local (Pix ou Mercado Pago)."),
+   "en": ("No payment system detected. Selling in LatAm usually converts better with Mercado Pago or another local method.",
+          "If you will charge in LatAm, add a local method (Mercado Pago, Pix or OXXO)."),
+ }),
+ ("med", {
+   "es": ("No encontramos página de privacidad ni términos. Las leyes de datos de la región (LGPD en Brasil, Ley 25.326 en Argentina, LFPDPPP en México) piden informar cómo usás los datos.",
+          "Publicá una política de privacidad y términos de uso y enlazalos desde la app."),
+   "pt": ("Não encontramos página de privacidade nem termos. A LGPD exige informar como você usa dados pessoais.",
+          "Publique uma política de privacidade e termos de uso e coloque links para eles no app."),
+   "en": ("No privacy or terms page found. Data laws in the region (Brazil's LGPD, Argentina's Law 25.326, Mexico's LFPDPPP) require telling users how you use their data.",
+          "Publish a privacy policy and terms of use and link them from the app."),
+ }),
+]
+def sample_ref(path):
+    slug = path.strip("/").split("/")[-1]
+    return "sample-" + (slug or "home")
+def sample_block(lang, ref):
+    ui = SAMPLE_UI[lang]
+    rows = []
+    for sev, texts in SAMPLE_ITEMS:
+        title, howto = texts[lang]
+        rows.append(f'<div class="finding"><span class="pill bad">{SAMPLE_SEV[lang][sev]}</span> {html.escape(title)}<p class="muted" style="color:#CDB59B">{ui["fix"]}: {html.escape(howto)}</p></div>')
+    return (f'<details class="sample-report" data-sample="{html.escape(ref)}"><summary>{ui["label"]}</summary>'
+            f'<p class="muted disc">{ui["disc"]}</p>'
+            f'<div class="report"><h3>{ui["title"]}</h3>'
+            f'<p class="mono">{ui["score"]}: {SAMPLE_SCORE}/100 · {SAMPLE_FILES} {ui["files"]}</p>'
+            + "".join(rows) + "</div>"
+            f'<div class="ctas" data-cta="sample"><a class="btn a" data-gc="fix" data-sample-cta="{html.escape(ref)}" href="{W["fix"]}?ref={html.escape(ref)}" rel="noopener">{ui["cta"]}</a></div>'
+            "</details>\n")
+
+def scan_block(lang, c, standalone=False, embed=None, sample=None):
     """embed (T-110): dict(ref, k, h, p) renders the same scanner as a single box inside a blog article."""
     st, qs, y, n, b = SELF[lang]
     fs = "".join(f'<fieldset class="q" data-fix="{html.escape(fix)}"><legend>{html.escape(q)}</legend><label><input type="radio" name="q{i}" value="yes"> {y}</label><label><input type="radio" name="q{i}" value="no"> {n}</label></fieldset>' for i,(q,fix) in enumerate(qs))
     hx = "h1" if standalone else "h2"
     if embed:
-        head = (f'<section id="escaneo" class="embed" data-ref="{embed["ref"]}" data-lazy-scan data-scan-src="{BASE}/assets/scan.js" aria-labelledby="embed-h"><div>'
+        head = (f'<section id="escaneo" class="embed" data-ref="{embed["ref"]}" data-lazy-scan data-scan-src="{BASE}/assets/{SCAN_FILE}" aria-labelledby="embed-h"><div>'
                 f'<p class="mono">{embed["k"]}</p><h2 id="embed-h">{embed["h"]}</h2><p>{embed["p"]}</p><p class="muted" style="max-width:60ch">{c["sp"]}</p>')
         tail = (f'<div class="ctas" data-cta="blog"><a class="btn s" data-gc="fix" href="{W["fix"]}?ref={embed["ref"]}" rel="noopener">Fix Pack $29</a></div>'
                 f'<p class="muted disc">{c["steps"][1][1]}</p>')
     else:
         head = f'''<section id="escaneo"><div class="wrap"><p class="mono">{c["sk"]}</p><{hx}>{c["sh"]}</{hx}><p class="muted" style="max-width:60ch">{c["sp"]}</p>'''
         tail = ""
+    sample_html = sample_block(lang, sample) if sample else ""
     return head + f'''
-{url_modes(lang)}<form id="scan-form" class="field" style="max-width:640px" novalidate><label for="repo">{c["slab"]}</label><div style="display:flex;gap:.6rem;flex-wrap:wrap"><input id="repo" name="repo" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="{c["sph"]}" required style="flex:1;min-width:220px"><button class="btn p" type="submit">{c["sbtn"]}</button></div><p id="scan-status" role="status" aria-live="polite" class="mono"></p></form>
+{sample_html}{url_modes(lang)}<form id="scan-form" class="field" style="max-width:640px" novalidate><label for="repo">{c["slab"]}</label><div style="display:flex;gap:.6rem;flex-wrap:wrap"><input id="repo" name="repo" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="{c["sph"]}" required style="flex:1;min-width:220px"><button class="btn p" type="submit">{c["sbtn"]}</button></div><p id="scan-status" role="status" aria-live="polite" class="mono"></p></form>
 {url_form(lang)}<div id="scan-out" class="report" hidden aria-live="polite"></div>
 <details style="margin-top:2rem;max-width:760px"><summary>{c["priv"]}</summary><p>{c["privp"]} <a href="mailto:{MAIL}">{MAIL}</a>.</p>
 <form id="self-check"><h3>{st}</h3>{fs}<button class="btn p" type="submit">{b}</button></form><div id="self-out" class="report" hidden aria-live="polite"></div></details>{tail}</div></section>'''
@@ -372,7 +437,7 @@ def home(lang):
 <div class="passport" aria-hidden="true"><p class="mono" style="margin:0 0 .4rem;opacity:.7">LAUNCH CHECK · LATAM</p>{rows}<div class="stamp">{c["stamp"]}</div></div></div>
 <section id="problema" class="band"><div class="wrap"><p class="mono">{c["pk"]}</p><h2>{c["ph"]}</h2><div class="evidence">{ev}</div></div></section>
 <section id="como"><div class="wrap"><p class="mono">{c["hk"]}</p><h2>{c["hh"]}</h2><ol class="route">{steps}</ol></div></section>
-{scan_block(lang, c)}
+{scan_block(lang, c, sample={"pt": "sample-pt", "en": "sample-en"}.get(lang))}
 <section id="precios" style="background:var(--arena-2)"><div class="wrap"><p class="mono">{c["prk"]}</p><h2>{c["prh"]}</h2><p class="muted">{c["prp"]}</p><div class="tickets">{tk}</div><div class="subs">{subs}</div></div></section>
 <section id="faq"><div class="wrap" style="max-width:860px"><p class="mono">{c["fk"]}</p><h2>{c["fh"]}</h2>{faq}</div></section>
 <section id="nosotros" class="band"><div class="wrap"><p class="mono">{c["ak"]}</p><h2>{c["ah"]}</h2><p class="muted" style="max-width:62ch;font-size:1.15rem">{c["ap"]}</p></div></section>
@@ -431,10 +496,32 @@ def legal_html(doc, lang):
     h = _re.sub(r"([\w.+-]+@[\w.-]+\.\w+)", r'<a href="mailto:\1">\1</a>', h)
     return title, h
 import sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools")); import og
+def hash_static_assets():
+    """Copy site.css / scan.js / scan-lazy.js to content-hashed names and point pages at them."""
+    global CSS_FILE, SCAN_FILE, SCAN_LAZY_FILE
+    assets = os.path.join(ROOT, "assets")
+    def version(src_name, prefix, ext):
+        src = os.path.join(assets, src_name)
+        digest = hashlib.sha256(open(src, "rb").read()).hexdigest()[:10]
+        dest_name = f"{prefix}-{digest}.{ext}"
+        dest = os.path.join(assets, dest_name)
+        pat = prefix.replace("-", r"\-") + r"-[0-9a-f]{10}\." + ext
+        for old in _glob.glob(os.path.join(assets, f"{prefix}-*.{ext}")):
+            base = os.path.basename(old)
+            if __import__("re").fullmatch(pat, base) and base != dest_name:
+                os.remove(old)
+        if (not os.path.exists(dest)) or open(dest, "rb").read() != open(src, "rb").read():
+            shutil.copy2(src, dest)
+        return dest_name
+    CSS_FILE = version("site.css", "site", "css")
+    SCAN_FILE = version("scan.js", "scan", "js")
+    SCAN_LAZY_FILE = version("scan-lazy.js", "scan-lazy", "js")
+
+hash_static_assets()
 urls = []
 for l in LOCALES:
     write(LOCALES[l][1], home(l)); urls.append((LOCALES[l][1], "1.0"))
-write("/escaneo/", page("es", "/escaneo/", "Escaneo de seguridad gratis para apps hechas con IA · LaunchLatam", "Escaneá gratis tu repo de GitHub hecho con Lovable, Bolt, Cursor o Replit: secretos expuestos, tablas sin RLS, cobros y páginas legales.", scan_block("es", C["es"], True) + f'<section id="precios"><div class="wrap"><a class="btn p" href="{BASE}/#precios">Ver precios →</a></div></section>'))
+write("/escaneo/", page("es", "/escaneo/", "Escaneo de seguridad gratis para apps hechas con IA · LaunchLatam", "Escaneá gratis tu repo de GitHub hecho con Lovable, Bolt, Cursor o Replit: secretos expuestos, tablas sin RLS, cobros y páginas legales.", scan_block("es", C["es"], True, sample="sample-escaneo") + f'<section id="precios"><div class="wrap"><a class="btn p" href="{BASE}/#precios">Ver precios →</a></div></section>'))
 urls.append(("/escaneo/","0.9"))
 # Growth push 2026-12-03: high-intent service landing pages (landings.py), embedded scan with ref=lp-*.
 from landings import LP, LP_ALTS, LANDINGS
@@ -451,7 +538,7 @@ def landing(lang, LPD=LP, ALTS=LP_ALTS):
              f'<h2>{d["wk"]}</h2><ul>{what}</ul><h2>{d["hk"]}</h2><ol class="route">{how}</ol>'
              f'<h2>{d["pk"]}</h2><p>{d["price"]}</p><div class="ctas"><a class="btn p" data-gc="fix" href="{fix}" rel="noopener">{d["c2"]}</a><a class="btn s" href="{BASE}{d["order_path"]}">{d["order"]}</a></div>'
              f'<h2>{d["lk"]}</h2><p class="muted">{d["limits"]}</p>'
-             + scan_block(lang, c, embed=dict(d["scan"], ref=d["ref"]))
+             + scan_block(lang, c, embed=dict(d["scan"], ref=d["ref"]), sample=sample_ref(d["path"]))
              + f'<h2>FAQ</h2>{faq}'
              + (f'<h2>{d["srk"]}</h2><ul>' + "".join(f'<li><a href="{u}" rel="noopener">{t}</a></li>' for t, u in d["src"]) + '</ul>' if d.get("src") else "")
              + f'<h2>{d["relk"]}</h2><div class="cards">{rel}</div>')

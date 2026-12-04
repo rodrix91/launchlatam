@@ -3,3 +3,14 @@
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' https://gc.zgo.at; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.goatcounter.com; font-src 'self' data:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://*.goatcounter.com https://launchlatam-urlscan.rodrixlabs-launchlatam-cloudflare.workers.dev https://launchlatam-api.rodrixlabs-launchlatam-cloudflare.workers.dev; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://launchlatam-urlscan.rodrixlabs-launchlatam-cloudflare.workers.dev https://launchlatam-api.rodrixlabs-launchlatam-cloudflare.workers.dev; object-src 'none'
+
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/site-*.css
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/scan-*.js
+  Cache-Control: public, max-age=31536000, immutable

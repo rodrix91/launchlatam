@@ -214,6 +214,21 @@ def check(root: Path) -> list[str]:
             require(m.get("start_url") == BASE_PATH + "/", "Wrong manifest start_url")
         except json.JSONDecodeError as exc:
             failures.append(f"Invalid web manifest: {exc}")
+    headers = root / "_headers"
+    if headers.is_file():
+        text = headers.read_text(encoding="utf-8")
+        require("Strict-Transport-Security: max-age=31536000; includeSubDomains" in text,
+                "Missing or unexpected HSTS in _headers")
+        hsts = [ln for ln in text.splitlines() if "Strict-Transport-Security" in ln]
+        require(all("preload" not in ln for ln in hsts), "HSTS must not include preload")
+        require("Content-Security-Policy-Report-Only:" in text, "Missing CSP Report-Only in _headers")
+        require("Content-Security-Policy:" not in text.replace("Content-Security-Policy-Report-Only:", ""),
+                "Enforcing Content-Security-Policy header must not be active yet")
+        require("X-Content-Type-Options: nosniff" in text and "X-Frame-Options: DENY" in text,
+                "Existing security headers were overwritten in _headers")
+        require("/fonts/" in text and "max-age=31536000, immutable" in text,
+                "Missing long-cache rule for fonts in _headers")
+
     return failures
 
 

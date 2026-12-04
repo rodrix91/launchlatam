@@ -2,6 +2,7 @@
 // local: serves /workspace/launchlatam/site under $BASE (default https://launchlatam.pages.dev; real origin, so the Worker CORS check applies).
 // GoatCounter is stubbed (events recorded, nothing sent) so QA does not pollute analytics.
 const { chromium } = require('playwright'); const fs = require('fs'); const path = require('path');
+const { sampleClean, SAMPLE_LABEL, SAMPLE_DISC } = require('./qa_util');
 const MODE = process.argv[2] || 'local'; const BASE = (process.env.BASE || 'https://launchlatam.pages.dev').replace(/\/$/, ''); const BASE_PATH = new URL(BASE).pathname.replace(/\/$/, ''); const ORIGIN = new URL(BASE).origin; const stripBase = p => (BASE_PATH && p.startsWith(BASE_PATH) ? p.slice(BASE_PATH.length) : p) || '/'; const SITE = '/workspace/launchlatam/site';
 const WORKER = 'https://launchlatam-urlscan.rodrixlabs-launchlatam-cloudflare.workers.dev';
 const PAGES = MODE === 'live'
@@ -31,6 +32,27 @@ const results = []; const ok = (lang, name, pass, info = '') => { results.push({
       return r.continue(); });
     await pg.goto(BASE + p, { waitUntil: 'networkidle' });
     ok(lang, 'scanner copy (repo vs URL relay)', (await pg.textContent('#escaneo')).includes(COPY[lang]));
+    const SAMPLE_ON = { 'es-escaneo': ['es', 'sample-escaneo'], pt: ['pt', 'sample-pt'], en: ['en', 'sample-en'] };
+    if (SAMPLE_ON[lang]) {
+      const [L, sref] = SAMPLE_ON[lang];
+      const sample = await pg.evaluate(() => {
+        const d = document.querySelector('#escaneo details.sample-report');
+        if (!d) return null;
+        const form = document.getElementById('scan-form');
+        return { label: (d.querySelector('summary') || {}).textContent || '', text: d.textContent, findings: d.querySelectorAll('.finding').length, score: (d.querySelector('.report .mono') || {}).textContent || '', href: (d.querySelector('[data-sample-cta]') || {}).href || '', ref: d.getAttribute('data-sample'), above: !!(form && (d.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING)) };
+      });
+      ok(lang, 'sample report present with label, disclaimer, 82/100 and 3 findings', sample && SAMPLE_LABEL[L].test(sample.label) && SAMPLE_DISC[L].test(sample.text) && /82\/100/.test(sample.score) && sample.findings === 3 && sample.above, JSON.stringify(sample && { label: sample.label, score: sample.score, findings: sample.findings }));
+      ok(lang, 'sample Fix Pack ref + clean evidence', sample && sample.ref === sref && sample.href.includes('?ref=' + sref) && sampleClean(sample.text), sample && sample.href);
+      await pg.locator('#escaneo details.sample-report summary').click();
+      await pg.evaluate(() => { const a = document.querySelector('[data-sample-cta]'); if (a) { a.addEventListener('click', e => e.preventDefault(), { once: true }); a.click(); } });
+      await pg.focus('#repo'); await pg.focus('#repo');
+      const gcS = await pg.evaluate(() => window.__gc || []);
+      ok(lang, 'events sample_open + scan_form_focus once + cta_click/' + sref, gcS.includes('sample_open') && gcS.filter(x => x === 'scan_form_focus').length === 1 && gcS.includes('cta_click/' + sref), gcS.join(','));
+      await pg.screenshot({ path: `/workspace/qa-shots/launch-${MODE}-${lang}-sample.png` });
+    } else if (lang === 'es') {
+      const n = await pg.evaluate(() => document.querySelectorAll('#escaneo details.sample-report').length);
+      ok(lang, 'ES home has no sample report (it lives on /escaneo/)', n === 0, n);
+    }
     if (lang === 'es' || lang === 'en') { // repo mode still works (GitHub API, unauthenticated: keep it to 2 pages)
       await pg.fill('#repo', 'david210690/lovable-supabase-mvp-starter'); await pg.click('#scan-form button');
       await pg.waitForFunction(() => !document.getElementById('scan-out').hidden, null, { timeout: 60000 }).catch(() => {});

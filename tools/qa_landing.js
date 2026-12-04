@@ -2,6 +2,7 @@
 // local: serves ./site under the real origin; GitHub + Worker mocked. live: real site, real Worker (CORS from blog pages),
 // GitHub mocked except for one real repo scan (keeps the 60/h unauthenticated quota). GoatCounter always stubbed.
 const { chromium } = require('playwright'); const fs = require('fs'); const path = require('path');
+const { isScanJsUrl, isScanJsRel, sampleRefFromPath, sampleClean, SAMPLE_LABEL, SAMPLE_DISC } = require('./qa_util');
 const MODE = process.argv[2] || 'local'; const BASE = (process.env.BASE || 'https://launchlatam.pages.dev').replace(/\/$/, ''); const BASE_PATH = new URL(BASE).pathname.replace(/\/$/, ''); const ORIGIN = new URL(BASE).origin; const stripBase = p => (BASE_PATH && p.startsWith(BASE_PATH) ? p.slice(BASE_PATH.length) : p) || '/'; const SITE = path.join(__dirname, '..', 'site');
 const WORKER = 'https://launchlatam-urlscan.rodrixlabs-launchlatam-cloudflare.workers.dev';
 const FIX = 'https://whop.com/checkout/plan_piOLtMVL76dAx';
@@ -21,8 +22,8 @@ async function setup(b, { mockGH = true, mockWorker = MODE === 'local', delaySca
   pg.on('request', r => { const u = r.url(); reqs.push(u); if (u.startsWith(WORKER)) workerCalls.push(u); if (!/^https:\/\/(launchlatam\.pages\.dev|rodrix91\.github\.io|api\.github\.com|raw\.githubusercontent\.com|gc\.zgo\.at|launchlatam\.goatcounter\.com)\//.test(u) && !u.startsWith(WORKER) && !(r.method() === 'GET' && u === 'https://launchlatam-api.rodrixlabs-launchlatam-cloudflare.workers.dev/config') /* T-113: forms.js reads flags after a result; nothing is POSTed without the visitor submitting the lead form */ && !u.startsWith('data:')) ext.push(u); });
   await pg.route('https://gc.zgo.at/**', r => r.fulfill({ contentType: 'application/javascript', body: 'window.__gc=[];window.goatcounter={count:function(o){window.__gc.push(o.path)}};' }));
   await pg.route('https://*.goatcounter.com/**', r => r.fulfill({ status: 204, body: '' }));
-  if (MODE === 'local') await pg.route(BASE + '/**', async r => { let rel = stripBase(new URL(r.request().url()).pathname); if (rel.endsWith('/')) rel += 'index.html'; const f = path.join(SITE, rel); if (!fs.existsSync(f)) return r.fulfill({ status: 404, body: 'nf' }); if (delayScan && rel === '/assets/scan.js') await new Promise(z => setTimeout(z, delayScan)); r.fulfill({ status: 200, contentType: MIME[f.split('.').pop()] || 'application/octet-stream', body: fs.readFileSync(f) }); });
-  else if (delayScan) await pg.route(BASE + '/assets/scan.js', async r => { await new Promise(z => setTimeout(z, delayScan)); r.continue(); });
+  if (MODE === 'local') await pg.route(BASE + '/**', async r => { let rel = stripBase(new URL(r.request().url()).pathname); if (rel.endsWith('/')) rel += 'index.html'; const f = path.join(SITE, rel); if (!fs.existsSync(f)) return r.fulfill({ status: 404, body: 'nf' }); if (delayScan && isScanJsRel(rel)) await new Promise(z => setTimeout(z, delayScan)); r.fulfill({ status: 200, contentType: MIME[f.split('.').pop()] || 'application/octet-stream', body: fs.readFileSync(f) }); });
+  else if (delayScan) await pg.route(u => isScanJsUrl(u), async r => { await new Promise(z => setTimeout(z, delayScan)); r.continue(); });
   if (mockGH) {
     await pg.route('https://api.github.com/**', r => { const u = r.request().url(); const h = { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' };
       if (/\/git\/trees\//.test(u)) return r.fulfill({ headers: h, body: JSON.stringify({ tree: ['.env', 'src/lib/pay.ts', 'supabase/migrations/001_init.sql', 'package.json'].map(p => ({ type: 'blob', path: p })) }) });
@@ -32,7 +33,7 @@ async function setup(b, { mockGH = true, mockWorker = MODE === 'local', delaySca
   if (mockWorker) await pg.route(WORKER + '/**', r => r.fulfill({ headers: { 'Access-Control-Allow-Origin': ORIGIN, 'Content-Type': 'application/json' }, body: JSON.stringify(MOCK_URL) }));
   return { ctx, pg, errs, ext, reqs, workerCalls };
 }
-const scanLoaded = reqs => reqs.some(u => u === BASE + '/assets/scan.js');
+const scanLoaded = reqs => reqs.some(u => isScanJsUrl(u));
 const LPS = [ { lang: 'es', p: '/auditoria-seguridad-lovable/', ref: 'lp-auditoria-es' }, { lang: 'pt', p: '/pt/auditoria-seguranca-lovable/', ref: 'lp-auditoria-pt' }, { lang: 'en', p: '/en/lovable-security-audit/', ref: 'lp-audit-en' },
   { lang: 'es', p: '/revisar-rls-supabase/', ref: 'lp-rls-es', rls: true }, { lang: 'pt', p: '/pt/verificar-rls-supabase/', ref: 'lp-rls-pt', rls: true }, { lang: 'en', p: '/en/check-supabase-rls/', ref: 'lp-rls-en', rls: true } ];
 (async () => {
@@ -47,7 +48,8 @@ const LPS = [ { lang: 'es', p: '/auditoria-seguridad-lovable/', ref: 'lp-auditor
     ok(a.lang, a.rls ? 'h1 mentions Lovable + RLS' : 'h1 mentions Lovable + price', /Lovable/.test(st.h1) && (a.rls ? /RLS/.test(st.h1) : /29/.test(st.h1)), st.h1);
     ok(a.lang, 'exactly one scan box with data-ref', st.boxes === 1 && st.dref === a.ref, st.dref);
     ok(a.lang, 'only existing Whop plans', st.whop.length > 0 && st.whop.every(u => PLANS.some(p => u.includes('plan_' + p))), st.whop.length);
-    ok(a.lang, 'Fix Pack CTAs carry ref', st.whop.filter(u => u.startsWith(FIX)).every(u => u === FIX + '?ref=' + a.ref || !u.includes('?')), st.whop.filter(u => u.startsWith(FIX)).join(' '));
+    const sref = sampleRefFromPath(a.p);
+    ok(a.lang, 'Fix Pack CTAs carry ref', st.whop.filter(u => u.startsWith(FIX)).every(u => u === FIX + '?ref=' + a.ref || u === FIX + '?ref=' + sref || !u.includes('?')), st.whop.filter(u => u.startsWith(FIX)).join(' '));
     ok(a.lang, 'no promised results', !PROMISE.test(st.text));
     ok(a.lang, 'canonical self + hreflang es/pt/en/x-default', st.canon === BASE + a.p && ['es-419', 'pt-BR', 'en', 'x-default'].every(h => st.alts.includes(h)), st.alts.join(','));
     ok(a.lang, 'JSON-LD Service + FAQPage', st.ld.includes('Service') && st.ld.includes('FAQPage'), st.ld.join(','));
@@ -58,6 +60,29 @@ const LPS = [ { lang: 'es', p: '/auditoria-seguridad-lovable/', ref: 'lp-auditor
       ok(a.lang, 'schema offers only free + Fix Pack (0, 29)', x.offers.join(',') === '0,29', x.offers.join(','));
       ok(a.lang, 'no unsourced figures (only 29, 5, 72, dates)', !/\b\d{2,3}\s?%|\$\s?(?!29\b)\d|US\$\s?(?!29\b)\d|USD\s?(?!29\b)\d/.test(x.text.replace(/CVE-2025-48757/g, '')), '');
     }
+    const sample = await pg.evaluate(() => {
+      const d = document.querySelector('#escaneo details.sample-report');
+      if (!d) return null;
+      return { open: d.open, label: (d.querySelector('summary') || {}).textContent || '', text: d.textContent, findings: d.querySelectorAll('.finding').length, score: (d.querySelector('.report .mono') || {}).textContent || '', href: (d.querySelector('[data-sample-cta]') || {}).href || '', ref: d.getAttribute('data-sample') };
+    });
+    ok(a.lang, 'sample report present above the form', sample && SAMPLE_LABEL[a.lang].test(sample.label) && SAMPLE_DISC[a.lang].test(sample.text) && /82\/100/.test(sample.score) && sample.findings === 3, JSON.stringify(sample && { label: sample.label, score: sample.score, findings: sample.findings }));
+    ok(a.lang, 'sample Fix Pack uses sample-<page> ref', sample && sample.ref === sref && sample.href === FIX + '?ref=' + sref, sample && sample.href);
+    ok(a.lang, 'sample evidence has no keys, test-repo name or paths', sample && sampleClean(sample.text), sample && sample.text.slice(0, 200));
+    const sampPos = await pg.evaluate(() => {
+      const d = document.querySelector('#escaneo details.sample-report');
+      const f = document.getElementById('scan-form');
+      if (!d || !f) return false;
+      return !!(d.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+    ok(a.lang, 'sample block is above the scan form', sampPos);
+    await pg.locator('#escaneo details.sample-report summary').click();
+    await pg.waitForTimeout(200);
+    await pg.evaluate(() => { const a = document.querySelector('[data-sample-cta]'); if (a) { a.addEventListener('click', e => e.preventDefault(), { once: true }); a.click(); } });
+    await pg.focus('#repo');
+    await pg.focus('#repo');
+    const gc0 = await pg.evaluate(() => window.__gc || []);
+    ok(a.lang, 'events sample_open + scan_form_focus once + cta_click/sample-<page>', gc0.includes('sample_open') && gc0.filter(x => x === 'scan_form_focus').length === 1 && gc0.includes('cta_click/' + sref), gc0.join(','));
+    await pg.screenshot({ path: `/workspace/qa-shots/lp-${MODE}-${a.lang}-sample.png` });
     await pg.screenshot({ path: `/workspace/qa-shots/lp-${MODE}-${a.lang}-top.png` });
     await pg.locator('#escaneo').scrollIntoViewIfNeeded(); await pg.waitForTimeout(1200);
     ok(a.lang, 'scan.js loads near the box', scanLoaded(reqs));

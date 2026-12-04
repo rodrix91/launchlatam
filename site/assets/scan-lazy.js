@@ -3,6 +3,15 @@
 // A submit that happens before scan.js is ready is held and replayed once it loads (no native form submit).
 (function(){
 "use strict";
+
+function bindSampleUi(){if(window.__llSampleUi)return;window.__llSampleUi=1;
+ function gc(name){try{if(window.goatcounter&&window.goatcounter.count)window.goatcounter.count({path:name,title:name,event:true})}catch(e){}}
+ document.querySelectorAll("details.sample-report").forEach(function(d){d.addEventListener("toggle",function(){if(d.open)gc("sample_open")})});
+ var focused=false;
+ document.addEventListener("focusin",function(e){if(focused)return;if(e.target&&e.target.closest&&e.target.closest("#scan-form,#url-form")){focused=true;gc("scan_form_focus")}});
+ document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("[data-sample-cta]");if(!a)return;var sm=a.getAttribute("data-sample-cta");if(sm)gc("cta_click/"+sm)});
+}
+bindSampleUi();
 var box=document.querySelector("[data-lazy-scan]");if(!box)return;
 var src=box.getAttribute("data-scan-src"),state=0,held=null; // 0 idle, 1 loading, 2 ready
 function load(){if(state)return;state=1;var s=document.createElement("script");s.src=src;

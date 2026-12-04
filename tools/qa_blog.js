@@ -2,6 +2,7 @@
 // local: serves ./site under the real origin; GitHub + Worker mocked. live: real site, real Worker (CORS from blog pages),
 // GitHub mocked except for one real repo scan (keeps the 60/h unauthenticated quota). GoatCounter always stubbed.
 const { chromium } = require('playwright'); const fs = require('fs'); const path = require('path');
+const { isScanJsUrl, isScanJsRel, isScanLazyUrl, sampleRefFromPath, sampleClean, SAMPLE_LABEL, SAMPLE_DISC } = require('./qa_util');
 const MODE = process.argv[2] || 'local'; const BASE = (process.env.BASE || 'https://launchlatam.pages.dev').replace(/\/$/, ''); const BASE_PATH = new URL(BASE).pathname.replace(/\/$/, ''); const ORIGIN = new URL(BASE).origin; const stripBase = p => (BASE_PATH && p.startsWith(BASE_PATH) ? p.slice(BASE_PATH.length) : p) || '/'; const SITE = path.join(__dirname, '..', 'site');
 const WORKER = 'https://launchlatam-urlscan.rodrixlabs-launchlatam-cloudflare.workers.dev';
 const FIX = 'https://whop.com/checkout/plan_piOLtMVL76dAx';
@@ -27,8 +28,8 @@ async function setup(b, { mockGH = true, mockWorker = MODE === 'local', delaySca
   pg.on('request', r => { const u = r.url(); reqs.push(u); if (u.startsWith(WORKER)) workerCalls.push(u); if (!/^https:\/\/(launchlatam\.pages\.dev|rodrix91\.github\.io|api\.github\.com|raw\.githubusercontent\.com|gc\.zgo\.at|launchlatam\.goatcounter\.com)\//.test(u) && !u.startsWith(WORKER) && !(r.method() === 'GET' && u === 'https://launchlatam-api.rodrixlabs-launchlatam-cloudflare.workers.dev/config') /* T-113: forms.js reads flags after a result; nothing is POSTed without the visitor submitting the lead form */ && !u.startsWith('data:')) ext.push(u); });
   await pg.route('https://gc.zgo.at/**', r => r.fulfill({ contentType: 'application/javascript', body: 'window.__gc=[];window.goatcounter={count:function(o){window.__gc.push(o.path)}};' }));
   await pg.route('https://*.goatcounter.com/**', r => r.fulfill({ status: 204, body: '' }));
-  if (MODE === 'local') await pg.route(BASE + '/**', async r => { let rel = stripBase(new URL(r.request().url()).pathname); if (rel.endsWith('/')) rel += 'index.html'; const f = path.join(SITE, rel); if (!fs.existsSync(f)) return r.fulfill({ status: 404, body: 'nf' }); if (delayScan && rel === '/assets/scan.js') await new Promise(z => setTimeout(z, delayScan)); r.fulfill({ status: 200, contentType: MIME[f.split('.').pop()] || 'application/octet-stream', body: fs.readFileSync(f) }); });
-  else if (delayScan) await pg.route(BASE + '/assets/scan.js', async r => { await new Promise(z => setTimeout(z, delayScan)); r.continue(); });
+  if (MODE === 'local') await pg.route(BASE + '/**', async r => { let rel = stripBase(new URL(r.request().url()).pathname); if (rel.endsWith('/')) rel += 'index.html'; const f = path.join(SITE, rel); if (!fs.existsSync(f)) return r.fulfill({ status: 404, body: 'nf' }); if (delayScan && isScanJsRel(rel)) await new Promise(z => setTimeout(z, delayScan)); r.fulfill({ status: 200, contentType: MIME[f.split('.').pop()] || 'application/octet-stream', body: fs.readFileSync(f) }); });
+  else if (delayScan) await pg.route(u => isScanJsUrl(u), async r => { await new Promise(z => setTimeout(z, delayScan)); r.continue(); });
   if (mockGH) {
     await pg.route('https://api.github.com/**', r => { const u = r.request().url(); const h = { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' };
       if (/\/git\/trees\//.test(u)) return r.fulfill({ headers: h, body: JSON.stringify({ tree: ['.env', 'src/lib/pay.ts', 'supabase/migrations/001_init.sql', 'package.json'].map(p => ({ type: 'blob', path: p })) }) });
@@ -38,7 +39,7 @@ async function setup(b, { mockGH = true, mockWorker = MODE === 'local', delaySca
   if (mockWorker) await pg.route(WORKER + '/**', r => r.fulfill({ headers: { 'Access-Control-Allow-Origin': ORIGIN, 'Content-Type': 'application/json' }, body: JSON.stringify(MOCK_URL) }));
   return { ctx, pg, errs, ext, reqs, workerCalls };
 }
-const scanLoaded = reqs => reqs.some(u => u === BASE + '/assets/scan.js');
+const scanLoaded = reqs => reqs.some(u => isScanJsUrl(u));
 (async () => {
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--headless=new'] });
   for (const a of ART) {
@@ -47,7 +48,7 @@ const scanLoaded = reqs => reqs.some(u => u === BASE + '/assets/scan.js');
     let { ctx, pg, errs, ext, reqs } = await setup(b);
     const resp = await pg.goto(BASE + a.p, { waitUntil: 'networkidle' }); await pg.waitForTimeout(500);
     ok(a.slug, 'page 200', resp.status() === 200, resp.status());
-    ok(a.slug, 'lazy: scan-lazy.js loaded, scan.js NOT loaded at top of page', reqs.includes(BASE + '/assets/scan-lazy.js') && !scanLoaded(reqs), reqs.filter(u => /assets\/scan/.test(u)).join(' '));
+    ok(a.slug, 'lazy: scan-lazy.js loaded, scan.js NOT loaded at top of page', reqs.some(u => isScanLazyUrl(u)) && !scanLoaded(reqs), reqs.filter(u => /assets\/scan/.test(u)).join(' '));
     const st = await pg.evaluate(() => { const art = document.querySelector('article'); const h2 = [...art.querySelectorAll(':scope > h2')]; const box = document.querySelectorAll('#escaneo'); const notes = document.querySelectorAll('.scan-note'); const n = notes[0];
       return { boxes: box.length, inArticle: box[0] && art.contains(box[0]), last: art.lastElementChild === box[0], notes: notes.length, noteBeforeSecondH2: !!(n && h2[1] && n.nextElementSibling === h2[1]), noteHref: n && n.querySelector('a').href, scanForms: document.querySelectorAll('#scan-form').length, urlForms: document.querySelectorAll('#url-form').length, oldBox: [...art.querySelectorAll(':scope > .report h3')].length, boxText: box[0] ? box[0].innerText : '', dref: box[0] && box[0].getAttribute('data-ref'), csp: document.querySelector('meta[http-equiv=Content-Security-Policy]').content, whop: [...document.querySelectorAll('a[href*="whop.com"]')].map(x => x.href), boxFix: [...document.querySelectorAll('#escaneo a[href*="whop.com"]')].map(x => x.href) }; });
     ok(a.slug, 'exactly one scan box (1 #escaneo, 1 repo form, 1 URL form)', st.boxes === 1 && st.scanForms === 1 && st.urlForms === 1, JSON.stringify([st.boxes, st.scanForms, st.urlForms]));
@@ -135,6 +136,13 @@ const scanLoaded = reqs => reqs.some(u => u === BASE + '/assets/scan.js');
     const g = await pg.evaluate(() => window.__gc || []);
     ok('escaneo?ref=' + dref, 'attributed scan_run + cta_click + Fix Pack ref', g.includes('scan_run') && g.includes('scan_run/' + dref) && g.some(x => x.startsWith('cta_click/' + dref + '/')) && fx === FIX + '?ref=' + dref, g.join(',') + ' ' + fx);
     ok('escaneo?ref=' + dref, '0 JS/CSP errors', errs.length === 0, errs.join(' | ')); await ctx.close(); }
+  { const sref = 'sample-escaneo'; const { ctx, pg, errs } = await setup(b); await pg.goto(BASE + '/escaneo/?ref=' + sref, { waitUntil: 'networkidle' });
+    await pg.fill('#repo', 'qa-owner/qa-app'); await pg.click('#scan-form button'); await pg.waitForFunction(() => !document.getElementById('scan-out').hidden, null, { timeout: 30000 }).catch(() => {});
+    const fx = await pg.evaluate(() => (document.querySelector('#scan-out a[data-gc=fix]') || {}).href);
+    await pg.evaluate(() => document.addEventListener('click', e => e.preventDefault())); await pg.click('#scan-out .ctas a[data-gc]');
+    const g = await pg.evaluate(() => window.__gc || []);
+    ok('escaneo?ref=' + sref, 'attributed scan_run + cta_click + Fix Pack ref', g.includes('scan_run') && g.includes('scan_run/' + sref) && g.some(x => x.startsWith('cta_click/' + sref + '/')) && fx === FIX + '?ref=' + sref, g.join(',') + ' ' + fx);
+    ok('escaneo?ref=' + sref, '0 JS/CSP errors', errs.length === 0, errs.join(' | ')); await ctx.close(); }
   { const { ctx, pg } = await setup(b); await pg.goto(BASE + '/escaneo/?ref=zzz-bad', { waitUntil: 'networkidle' });
     await pg.fill('#repo', 'qa-owner/qa-app'); await pg.click('#scan-form button'); await pg.waitForFunction(() => !document.getElementById('scan-out').hidden, null, { timeout: 30000 }).catch(() => {});
     const g = await pg.evaluate(() => window.__gc || []); ok('escaneo?ref=zzz-bad', 'unknown prefix is ignored (no attribution events)', g.includes('scan_run') && !g.some(x => x.startsWith('scan_run/')), g.join(',')); await ctx.close(); }
@@ -143,7 +151,35 @@ const scanLoaded = reqs => reqs.some(u => u === BASE + '/assets/scan.js');
     const s = await pg.evaluate(() => ({ box: document.querySelectorAll('#escaneo,.scan-note,[data-lazy-scan]').length, old: document.querySelectorAll('article > .report h3').length }));
     ok(o, 'non-pilot article untouched (no embed, generic CTA, scan.js eager)', r.status() === 200 && s.box === 0 && s.old === 1 && scanLoaded(reqs) && errs.length === 0, JSON.stringify(s)); await ctx.close();
   }
+  // T-132 sample report on /escaneo/ (ES) and PT/EN home scan entries
+  const SAMPLE_PAGES = [['es', '/escaneo/', 'sample-escaneo'], ['pt', '/pt/', 'sample-pt'], ['en', '/en/', 'sample-en']];
+  for (const [lang, path, sref] of SAMPLE_PAGES) {
+    const { ctx, pg, errs } = await setup(b);
+    await pg.goto(BASE + path, { waitUntil: 'networkidle' });
+    const sample = await pg.evaluate(() => {
+      const d = document.querySelector('#escaneo details.sample-report');
+      if (!d) return null;
+      const form = document.getElementById('scan-form');
+      return { label: (d.querySelector('summary') || {}).textContent || '', text: d.textContent, findings: d.querySelectorAll('.finding').length, score: (d.querySelector('.report .mono') || {}).textContent || '', href: (d.querySelector('[data-sample-cta]') || {}).href || '', ref: d.getAttribute('data-sample'), above: !!(form && (d.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING)) };
+    });
+    ok(path, 'sample report present with label, disclaimer, 82/100 and 3 findings', sample && SAMPLE_LABEL[lang].test(sample.label) && SAMPLE_DISC[lang].test(sample.text) && /82\/100/.test(sample.score) && sample.findings === 3 && sample.above, JSON.stringify(sample && { label: sample.label, score: sample.score, findings: sample.findings }));
+    ok(path, 'sample Fix Pack ref', sample && sample.ref === sref && sample.href === FIX + '?ref=' + sref, sample && sample.href);
+    ok(path, 'sample evidence has no keys, test-repo name or paths', sample && sampleClean(sample.text));
+    await pg.locator('#escaneo details.sample-report summary').click();
+    await pg.evaluate(() => { const a = document.querySelector('[data-sample-cta]'); if (a) { a.addEventListener('click', e => e.preventDefault(), { once: true }); a.click(); } });
+    await pg.focus('#repo'); await pg.focus('#repo');
+    const gc = await pg.evaluate(() => window.__gc || []);
+    ok(path, 'events sample_open + scan_form_focus once + cta_click/' + sref, gc.includes('sample_open') && gc.filter(x => x === 'scan_form_focus').length === 1 && gc.includes('cta_click/' + sref), gc.join(','));
+    ok(path, 'sample: 0 JS/CSP errors', errs.length === 0, errs.join(' | '));
+    await pg.screenshot({ path: `/workspace/qa-shots/blog-embed-${MODE}-sample-${lang}.png` });
+    await ctx.close();
+  }
+  { const { ctx, pg } = await setup(b); await pg.goto(BASE + '/', { waitUntil: 'networkidle' });
+    const n = await pg.evaluate(() => document.querySelectorAll('#escaneo details.sample-report').length);
+    ok('/', 'ES home has no sample report (it lives on /escaneo/)', n === 0, n); await ctx.close(); }
+
   if (MODE === 'live') { // checkouts 7/7 + ref variants
+
     const ctx = await b.newContext();
     for (const p of PLANS) { let s = 0; try { s = (await ctx.request.get('https://whop.com/checkout/plan_' + p, { timeout: 30000 })).status(); } catch (e) { s = 'ERR'; } ok('whop', 'checkout plan_' + p + ' 200', s === 200, s); }
     for (const a of ART) { const u = FIX + '?ref=blog-' + a.slug; let s = 0; try { s = (await ctx.request.get(u, { timeout: 30000 })).status(); } catch (e) { s = 'ERR'; } ok('whop', 'Fix Pack ?ref=blog-' + a.slug + ' 200', s === 200, s); }
