@@ -127,6 +127,17 @@ const scanLoaded = reqs => reqs.some(u => u === BASE + '/assets/scan.js');
     ok('escaneo' + q, 'CTA links unchanged (no ref, #precios local)', f.includes(FIX) || f.some(x => /plan_UGMauz38tKkaT$/.test(x)), f.join(' '));
     ok('escaneo' + q, '0 JS/CSP errors', errs.length === 0, errs.join(' | ')); await ctx.close();
   }
+  // ---- 2026-12-03: directory attribution (?ref=dir-<directorio>) behaves like blog-/lp- (scan_run, url_scan_run, cta_click, checkout ref)
+  { const dref = 'dir-devhunt'; const { ctx, pg, errs } = await setup(b); await pg.goto(BASE + '/escaneo/?ref=' + dref, { waitUntil: 'networkidle' });
+    await pg.fill('#repo', 'qa-owner/qa-app'); await pg.click('#scan-form button'); await pg.waitForFunction(() => !document.getElementById('scan-out').hidden, null, { timeout: 30000 }).catch(() => {});
+    const fx = await pg.evaluate(() => (document.querySelector('#scan-out a[data-gc=fix]') || {}).href);
+    await pg.evaluate(() => document.addEventListener('click', e => e.preventDefault())); await pg.click('#scan-out .ctas a[data-gc]');
+    const g = await pg.evaluate(() => window.__gc || []);
+    ok('escaneo?ref=' + dref, 'attributed scan_run + cta_click + Fix Pack ref', g.includes('scan_run') && g.includes('scan_run/' + dref) && g.some(x => x.startsWith('cta_click/' + dref + '/')) && fx === FIX + '?ref=' + dref, g.join(',') + ' ' + fx);
+    ok('escaneo?ref=' + dref, '0 JS/CSP errors', errs.length === 0, errs.join(' | ')); await ctx.close(); }
+  { const { ctx, pg } = await setup(b); await pg.goto(BASE + '/escaneo/?ref=zzz-bad', { waitUntil: 'networkidle' });
+    await pg.fill('#repo', 'qa-owner/qa-app'); await pg.click('#scan-form button'); await pg.waitForFunction(() => !document.getElementById('scan-out').hidden, null, { timeout: 30000 }).catch(() => {});
+    const g = await pg.evaluate(() => window.__gc || []); ok('escaneo?ref=zzz-bad', 'unknown prefix is ignored (no attribution events)', g.includes('scan_run') && !g.some(x => x.startsWith('scan_run/')), g.join(',')); await ctx.close(); }
   for (const o of OTHERS) {
     const { ctx, pg, errs, reqs } = await setup(b); const r = await pg.goto(BASE + o, { waitUntil: 'networkidle' });
     const s = await pg.evaluate(() => ({ box: document.querySelectorAll('#escaneo,.scan-note,[data-lazy-scan]').length, old: document.querySelectorAll('article > .report h3').length }));
