@@ -33,7 +33,8 @@ async function setup(b, { mockGH = true, mockWorker = MODE === 'local', delaySca
   return { ctx, pg, errs, ext, reqs, workerCalls };
 }
 const scanLoaded = reqs => reqs.some(u => u === BASE + '/assets/scan.js');
-const LPS = [ { lang: 'es', p: '/auditoria-seguridad-lovable/', ref: 'lp-auditoria-es' }, { lang: 'pt', p: '/pt/auditoria-seguranca-lovable/', ref: 'lp-auditoria-pt' }, { lang: 'en', p: '/en/lovable-security-audit/', ref: 'lp-audit-en' } ];
+const LPS = [ { lang: 'es', p: '/auditoria-seguridad-lovable/', ref: 'lp-auditoria-es' }, { lang: 'pt', p: '/pt/auditoria-seguranca-lovable/', ref: 'lp-auditoria-pt' }, { lang: 'en', p: '/en/lovable-security-audit/', ref: 'lp-audit-en' },
+  { lang: 'es', p: '/revisar-rls-supabase/', ref: 'lp-rls-es', rls: true }, { lang: 'pt', p: '/pt/verificar-rls-supabase/', ref: 'lp-rls-pt', rls: true }, { lang: 'en', p: '/en/check-supabase-rls/', ref: 'lp-rls-en', rls: true } ];
 (async () => {
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--headless=new'] });
   for (const a of LPS) {
@@ -43,13 +44,20 @@ const LPS = [ { lang: 'es', p: '/auditoria-seguridad-lovable/', ref: 'lp-auditor
     const st = await pg.evaluate(() => ({ h1: document.querySelector('h1').innerText, boxes: document.querySelectorAll('#escaneo').length, dref: document.querySelector('#escaneo').dataset.ref,
       whop: [...document.querySelectorAll('a[href*="whop.com"]')].map(x => x.href), text: document.body.innerText, canon: document.querySelector('link[rel=canonical]').href,
       alts: [...document.querySelectorAll('link[rel=alternate][hreflang]')].map(x => x.hreflang), ld: [...document.querySelectorAll('script[type="application/ld+json"]')].map(s => JSON.parse(s.textContent)['@type']) }));
-    ok(a.lang, 'h1 mentions Lovable + price', /Lovable/.test(st.h1) && /29/.test(st.h1), st.h1);
+    ok(a.lang, a.rls ? 'h1 mentions Lovable + RLS' : 'h1 mentions Lovable + price', /Lovable/.test(st.h1) && (a.rls ? /RLS/.test(st.h1) : /29/.test(st.h1)), st.h1);
     ok(a.lang, 'exactly one scan box with data-ref', st.boxes === 1 && st.dref === a.ref, st.dref);
     ok(a.lang, 'only existing Whop plans', st.whop.length > 0 && st.whop.every(u => PLANS.some(p => u.includes('plan_' + p))), st.whop.length);
     ok(a.lang, 'Fix Pack CTAs carry ref', st.whop.filter(u => u.startsWith(FIX)).every(u => u === FIX + '?ref=' + a.ref || !u.includes('?')), st.whop.filter(u => u.startsWith(FIX)).join(' '));
     ok(a.lang, 'no promised results', !PROMISE.test(st.text));
     ok(a.lang, 'canonical self + hreflang es/pt/en/x-default', st.canon === BASE + a.p && ['es-419', 'pt-BR', 'en', 'x-default'].every(h => st.alts.includes(h)), st.alts.join(','));
     ok(a.lang, 'JSON-LD Service + FAQPage', st.ld.includes('Service') && st.ld.includes('FAQPage'), st.ld.join(','));
+    if (a.rls) {
+      const x = await pg.evaluate(() => ({ text: document.body.innerText, hrefs: [...document.querySelectorAll('article a')].map(l => l.href), offers: JSON.parse([...document.querySelectorAll('script[type="application/ld+json"]')].map(s => s.textContent).find(t => /"Service"/.test(t))).offers.map(o => o.price) }));
+      ok(a.lang, 'honest framing: automatic check, not audit + published privacy sentence', (a.lang === 'en' ? /automated check, not an audit/i : DISC[a.lang]).test(x.text) && (a.lang === 'en' ? /your code never touches our servers\. In URL mode, the request goes through our relay, which stores and logs nothing/.test(x.text) : x.text.includes(SP[a.lang])), '');
+      ok(a.lang, 'sources: Supabase RLS doc + NVD CVE-2025-48757', x.hrefs.includes('https://supabase.com/docs/guides/database/postgres/row-level-security') && x.hrefs.includes('https://nvd.nist.gov/vuln/detail/CVE-2025-48757'), '');
+      ok(a.lang, 'schema offers only free + Fix Pack (0, 29)', x.offers.join(',') === '0,29', x.offers.join(','));
+      ok(a.lang, 'no unsourced figures (only 29, 5, 72, dates)', !/\b\d{2,3}\s?%|\$\s?(?!29\b)\d|US\$\s?(?!29\b)\d|USD\s?(?!29\b)\d/.test(x.text.replace(/CVE-2025-48757/g, '')), '');
+    }
     await pg.screenshot({ path: `/workspace/qa-shots/lp-${MODE}-${a.lang}-top.png` });
     await pg.locator('#escaneo').scrollIntoViewIfNeeded(); await pg.waitForTimeout(1200);
     ok(a.lang, 'scan.js loads near the box', scanLoaded(reqs));

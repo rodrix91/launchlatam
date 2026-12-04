@@ -103,13 +103,13 @@ def foot(lang, tag, news, legal, links):
 FOOT = {
  "es": foot("es","Dejamos tu app hecha con IA lista para lanzar y cobrar en Latinoamérica.","Boletín semanal: seguridad, cobros y lanzamiento de apps hechas con IA. Sin spam, te das de baja cuando quieras.",
    f'<li><a href="{BASE}/terminos/">Términos</a></li><li><a href="{BASE}/privacidad/">Privacidad</a></li><li><a href="{BASE}/devoluciones/">Devoluciones</a></li><li><a href="{BASE}/cancelacion/">Cancelación</a></li>',
-   f'<li><a href="{BASE}/blog/">Blog</a></li><li><a href="{BASE}/sobre/">Sobre nosotros</a></li><li><a href="{BASE}/escaneo/">Escaneo gratis</a></li><li><a href="{BASE}/auditoria-seguridad-lovable/">Auditoría de seguridad Lovable</a></li><li><a href="{BASE}/llms.txt">llms.txt</a></li>'),
+   f'<li><a href="{BASE}/blog/">Blog</a></li><li><a href="{BASE}/sobre/">Sobre nosotros</a></li><li><a href="{BASE}/escaneo/">Escaneo gratis</a></li><li><a href="{BASE}/auditoria-seguridad-lovable/">Auditoría de seguridad Lovable</a></li><li><a href="{BASE}/revisar-rls-supabase/">Revisar RLS de Supabase</a></li><li><a href="{BASE}/afiliados/">Afiliados</a></li><li><a href="{BASE}/llms.txt">llms.txt</a></li>'),
  "pt": foot("pt","Deixamos seu app feito com IA pronto para lançar e cobrar na América Latina.","Boletim semanal (em espanhol): segurança, pagamentos e lançamento de apps feitos com IA.",
    f'<li><a href="{BASE}/pt/termos/">Termos</a></li><li><a href="{BASE}/pt/privacidade/">Privacidade</a></li><li><a href="{BASE}/pt/reembolsos/">Reembolsos</a></li><li><a href="{BASE}/pt/cancelamento/">Cancelamento</a></li>',
-   f'<li><a href="{BASE}/pt/blog/">Blog</a></li><li><a href="{BASE}/pt/sobre/">Sobre nós</a></li><li><a href="{BASE}/pt/#escaneo">Scan grátis</a></li><li><a href="{BASE}/pt/auditoria-seguranca-lovable/">Auditoria de segurança Lovable</a></li>'),
+   f'<li><a href="{BASE}/pt/blog/">Blog</a></li><li><a href="{BASE}/pt/sobre/">Sobre nós</a></li><li><a href="{BASE}/pt/#escaneo">Scan grátis</a></li><li><a href="{BASE}/pt/auditoria-seguranca-lovable/">Auditoria de segurança Lovable</a></li><li><a href="{BASE}/pt/verificar-rls-supabase/">Verificar RLS do Supabase</a></li><li><a href="{BASE}/pt/afiliados/">Afiliados</a></li>'),
  "en": foot("en","We make your AI-built app ready to launch and get paid in Latin America.","Weekly newsletter (in Spanish): security, payments and launching AI-built apps.",
    f'<li><a href="{BASE}/en/terms/">Terms</a></li><li><a href="{BASE}/en/privacy/">Privacy</a></li><li><a href="{BASE}/en/refunds/">Refunds</a></li><li><a href="{BASE}/en/cancellation/">Cancellation</a></li>',
-   f'<li><a href="{BASE}/en/blog/">Blog</a></li><li><a href="{BASE}/en/about/">About</a></li><li><a href="{BASE}/en/#escaneo">Free scan</a></li><li><a href="{BASE}/en/lovable-security-audit/">Lovable security audit</a></li>'),
+   f'<li><a href="{BASE}/en/blog/">Blog</a></li><li><a href="{BASE}/en/about/">About</a></li><li><a href="{BASE}/en/#escaneo">Free scan</a></li><li><a href="{BASE}/en/lovable-security-audit/">Lovable security audit</a></li><li><a href="{BASE}/en/check-supabase-rls/">Check Supabase RLS</a></li><li><a href="{BASE}/en/affiliates/">Affiliates</a></li>'),
 }
 
 # ---------- HOME COPY ----------
@@ -437,9 +437,9 @@ for l in LOCALES:
 write("/escaneo/", page("es", "/escaneo/", "Escaneo de seguridad gratis para apps hechas con IA · LaunchLatam", "Escaneá gratis tu repo de GitHub hecho con Lovable, Bolt, Cursor o Replit: secretos expuestos, tablas sin RLS, cobros y páginas legales.", scan_block("es", C["es"], True) + f'<section id="precios"><div class="wrap"><a class="btn p" href="{BASE}/#precios">Ver precios →</a></div></section>'))
 urls.append(("/escaneo/","0.9"))
 # Growth push 2026-12-03: high-intent service landing pages (landings.py), embedded scan with ref=lp-*.
-from landings import LP, LP_ALTS
-def landing(lang):
-    d = LP[lang]; c = C[lang]
+from landings import LP, LP_ALTS, LANDINGS
+def landing(lang, LPD=LP, ALTS=LP_ALTS):
+    d = LPD[lang]; c = C[lang]
     what = "".join(f'<li><b>{a}.</b> {b}</li>' for a,b in d["what"])
     how = "".join(f'<li><h3>{a}</h3><p class="muted">{b}</p></li>' for a,b in d["how"])
     byslug = {p["slug"]: p for p in POSTS}
@@ -452,13 +452,33 @@ def landing(lang):
              f'<h2>{d["pk"]}</h2><p>{d["price"]}</p><div class="ctas"><a class="btn p" data-gc="fix" href="{fix}" rel="noopener">{d["c2"]}</a><a class="btn s" href="{BASE}{d["order_path"]}">{d["order"]}</a></div>'
              f'<h2>{d["lk"]}</h2><p class="muted">{d["limits"]}</p>'
              + scan_block(lang, c, embed=dict(d["scan"], ref=d["ref"]))
-             + f'<h2>FAQ</h2>{faq}<h2>{d["relk"]}</h2><div class="cards">{rel}</div>')
+             + f'<h2>FAQ</h2>{faq}'
+             + (f'<h2>{d["srk"]}</h2><ul>' + "".join(f'<li><a href="{u}" rel="noopener">{t}</a></li>' for t, u in d["src"]) + '</ul>' if d.get("src") else "")
+             + f'<h2>{d["relk"]}</h2><div class="cards">{rel}</div>')
     sch = [{"@context":"https://schema.org","@type":"Service","name":d["title"].split(" · ")[0],"serviceType":"Security review for AI-built apps (Lovable, Supabase)","provider":{"@type":"Organization","name":"LaunchLatam","url":BASE+"/"},"areaServed":"Latin America","url":BASE+d["path"],
-            "offers":[{"@type":"Offer","name":"Free scan","price":"0","priceCurrency":"USD","url":BASE+d["path"]+"#escaneo"},{"@type":"Offer","name":"Fix Pack","price":"29","priceCurrency":"USD","url":W["fix"]},{"@type":"Offer","name":c["ess"][0],"price":"149","priceCurrency":"USD","url":W["l149"]}]},
+            "offers":[{"@type":"Offer","name":"Free scan","price":"0","priceCurrency":"USD","url":BASE+d["path"]+"#escaneo"},{"@type":"Offer","name":"Fix Pack","price":"29","priceCurrency":"USD","url":W["fix"]}] + ([] if d.get("src") else [{"@type":"Offer","name":c["ess"][0],"price":"149","priceCurrency":"USD","url":W["l149"]}])},
            {"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":q,"acceptedAnswer":{"@type":"Answer","text":a}} for q,a in d["faq"]]}]
-    return prose_page(lang, d["path"], d["title"], d["desc"], inner, LP_ALTS, schema=sch)
-for _l in LP:
-    write(LP[_l]["path"], landing(_l)); urls.append((LP[_l]["path"], "0.9", LP_ALTS))
+    return prose_page(lang, d["path"], d["title"], d["desc"], inner, ALTS, schema=sch)
+for _LPD, _ALTS in LANDINGS:
+    for _l in _LPD:
+        write(_LPD[_l]["path"], landing(_l, _LPD, _ALTS)); urls.append((_LPD[_l]["path"], "0.9", _ALTS))
+# T-125 (2026-12-03): affiliate program page. Text = Cobre's sales/afiliados-pagina.md, copied verbatim per language into affiliates/.
+AFF = {"es": dict(path="/afiliados/", title="Programa de afiliados de LaunchLatam: 30% del primer pago · LaunchLatam", desc="Ganá el 30% del primer pago de cada venta que llegue con tu enlace de afiliado. Sin costo fijo y sin postulación. Seguimiento y cobro por Whop.", scan="/escaneo/", ref="Whop"),
+       "pt": dict(path="/pt/afiliados/", title="Programa de afiliados do LaunchLatam: 30% do primeiro pagamento · LaunchLatam", desc="Ganhe 30% do primeiro pagamento de cada venda feita com o seu link de afiliado. Sem custo fixo e sem candidatura. Acompanhamento e saque pelo Whop.", scan="/pt/#escaneo"),
+       "en": dict(path="/en/affiliates/", title="LaunchLatam affiliate program: 30% of the first payment · LaunchLatam", desc="Earn 30% of the first payment on every sale that comes through your affiliate link. No fixed cost and no application. Tracking and payout through Whop.", scan="/en/#escaneo")}
+AFF_ALTS = {l: AFF[l]["path"] for l in AFF}
+for _l, _d in AFF.items():
+    _md = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "affiliates", f"afiliados.{_l}.md"), encoding="utf-8").read().strip()
+    _first, _rest = _md.split("\n", 1)  # first line = **headline**
+    _h1 = _re.match(r"\*\*(.+)\*\*$", _first.strip()).group(1)
+    _h = markdown.markdown(_rest, extensions=["tables"])
+    _h = _h.replace("<table>", '<div style="overflow-x:auto"><table>').replace("</table>", "</table></div>")
+    _h = _re.sub(r'<a href="(https://whop\.com/launchlatam-f782)">', r'<a href="\1" rel="noopener">', _h)
+    _h = _re.sub(r"(escaneo gratis|varredura grátis|free scan)( en el sitio| no site| on the)", lambda m: f'<a href="{BASE}{_d["scan"]}">{m.group(1)}</a>{m.group(2)}', _h, count=1)
+    _faq = _re.findall(r"<p><strong>([^<]+\?)</strong>\s*(?:<br />)?\s*(.+?)</p>", _h, _re.S)
+    _sch = [{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":q,"acceptedAnswer":{"@type":"Answer","text":_re.sub(r"<[^>]+>", "", a).strip()}} for q, a in _faq]}] if _faq else None
+    write(_d["path"], prose_page(_l, _d["path"], _d["title"], _d["desc"], f'<h1 style="font-size:clamp(2rem,4.5vw,3.2rem)">{_h1}</h1>{_h}', AFF_ALTS, schema=_sch))
+    urls.append((_d["path"], "0.7", AFF_ALTS))
 # blog (index per language + articles)
 BLOG_ALTS = dict(BLOG_ROOT)
 for lang in LOCALES:
@@ -593,6 +613,8 @@ llms = f"""# LaunchLatam
 - [Home (es)]({BASE}/) · [Português]({BASE}/pt/) · [English]({BASE}/en/)
 - [Blog (es)]({BASE}/blog/) · [Blog (pt)]({BASE}/pt/blog/) · [Blog (en)]({BASE}/en/blog/)
 - Security audit for Lovable + Supabase apps from $29: [es]({BASE}/auditoria-seguridad-lovable/) · [pt]({BASE}/pt/auditoria-seguranca-lovable/) · [en]({BASE}/en/lovable-security-audit/)
+- Free Supabase RLS check (automated, not an audit) for Lovable apps: [es]({BASE}/revisar-rls-supabase/) · [pt]({BASE}/pt/verificar-rls-supabase/) · [en]({BASE}/en/check-supabase-rls/)
+- Affiliate program (30% of the first payment, no fixed cost, no application; tracking and payout by Whop): [es]({BASE}/afiliados/) · [pt]({BASE}/pt/afiliados/) · [en]({BASE}/en/affiliates/)
 """ + "".join(f"- [{p['title']}]({BASE}{post_path(p)}) ({p['lang']}): {p['desc']}\n" for p in POSTS) + f"""
 ## FAQ
 """ + "".join(f"- **{q}** {a}\n" for q,a in C["en"]["faq"]) + f"""
