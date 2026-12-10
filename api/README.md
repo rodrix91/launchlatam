@@ -10,6 +10,21 @@ Cloudflare Worker + D1 (SQLite), free plan. Live: `https://launchlatam-api.rodri
 | `POST /lead` | site Origin only | post-scan email report request. **On** since 2026-11-30 (`FEATURE_LEADS`) |
 | `POST /order-intake` | site Origin only | post-purchase intake. **On** since 2026-11-30 (`FEATURE_ORDER_INTAKE`) |
 | `/admin/*` | `Authorization: Bearer $ADMIN_TOKEN` | orders, leads, services, events, stats (use `ops/admin.py`) |
+| `GET /dashboard` (+ `/dashboard.js`) | public shell, **no data** | private executive dashboard UI (noindex, strict CSP). Paste the admin token; it stays in that tab's sessionStorage |
+| `GET /admin/dashboard?days=7\|30\|90\|365` | bearer | all dashboard data: overview, revenue (D1 orders + scoreboard; Whop live = not connected), leads by score, orders, GoatCounter traffic (if `GC_TOKEN`), KPI snapshots, health, D1 usage vs free limits, automations, audit log, rule-based next actions |
+| `GET /admin/export?kind=leads\|orders\|health\|events\|kpis` | bearer | CSV export (formula-injection safe) |
+| `POST /admin/kpis` | bearer | upsert KPI snapshots `{items:[{day,kpi,value_7d,goal_7d,total}]}` (`ops/push_kpis.py` pushes `scoreboard.csv`) |
+| `POST /admin/health-run` | bearer | run the health check now (same as the cron) |
+| cron `0 */6 * * *` | — | health check: 7 site URLs (incl. /planes/, /confianza/, sitemap), 6 Whop checkouts, the Whop store and D1; rows in `health_checks` (pruned after 30 days) + `health.run` event |
+
+## Lead score (0–100, deterministic, `src/engine.js` `leadScore`)
+need = (100 − scan score) × 0.35 (5 if no scan) · stack fit lovable/bolt/supabase 20, cursor/replit/v0 15, other 5 ·
+intent launch 25, fix 20, maintenance 15, unsure 5 · source `lp-`/`sample-`/`plan-` 15, `scan` 10, `blog-`/`dir-` 8 · app/repo given 5.
+Stack is taken from the form (plan quiz) or inferred from the target host (lovable.app, bolt.new, replit.app, v0). Stored in `leads.lead_score`.
+
+## Degradation and backups
+- A D1 failure/quota on `POST /lead` answers `503 temporarily_unavailable` (the form shows the mail fallback); the cron swallows D1 errors; each dashboard query fails independently (listed in `errors`).
+- Backups: D1 Time Travel (included on the free plan, point-in-time restore of the last 7 days): `wr.sh d1 time-travel info launchlatam-db` / `restore`. Manual snapshot: `wr.sh d1 export launchlatam-db --remote --output backup.sql` (keep it out of the repo: it holds personal data).
 
 Abuse controls on public POSTs: exact-Origin check + CORS allow-list, JSON only, 8 KB body cap, honeypot field `website`,
 consent required, Workers Rate Limiting (5/min per IP; key never stored), optional Turnstile (`TURNSTILE_SECRET`).
@@ -19,7 +34,7 @@ Privacy: observability/logs are **off**; the `events` table stores only types an
 data is covered by the privacy policy published 2026-11-30 (Cloudflare D1 listed as provider). Flags stay as kill switches.
 
 ## Schema
-`migrations/0001_init.sql` (services, orders, leads, events) and `0002_services_seed.sql` (current catalog; `tests/test_api_catalog.py` fails if it drifts from `build.py`).
+`migrations/0001_init.sql` (services, orders, leads, events), `0005_growth_engine.sql` (lead_score/stack/intent, health_checks, kpi_snapshots) and `0002_services_seed.sql` (current catalog; `tests/test_api_catalog.py` fails if it drifts from `build.py`).
 Order statuses: `new → contacted → access_granted → in_progress → delivered → closed` (+ `refunded`, `cancelled`).
 
 ## Develop / test

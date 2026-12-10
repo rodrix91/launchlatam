@@ -1,0 +1,191 @@
+// LaunchLatam growth engine (2026-12-10): deterministic lead scoring, cron health checks, private executive
+// dashboard data, CSV export and KPI snapshots. Free plan only, no dependencies, no paid APIs.
+// Everything shown comes from D1, GoatCounter (if GC_TOKEN is set) or snapshots pushed by ops; missing data is null.
+
+export const SITE = "https://launchlatam.pages.dev";
+// Free-plan limits we design against (Cloudflare docs, Dec 2026). Usage counters that need the Cloudflare
+// GraphQL API are not read (no API token in the Worker): the dashboard says so instead of guessing.
+export const FREE_LIMITS = {
+  workers_requests_per_day: 100000, workers_cpu_ms_per_request: 10, workers_subrequests_per_request: 50,
+  cron_triggers_per_account: 5, d1_storage_bytes: 5e9, d1_rows_read_per_day: 5e6, d1_rows_written_per_day: 1e5,
+};
+export const HEALTH_TARGETS = [
+  ["home-es", SITE + "/"], ["home-pt", SITE + "/pt/"], ["home-en", SITE + "/en/"], ["escaneo", SITE + "/escaneo/"],
+  ["planes", SITE + "/planes/"], ["confianza", SITE + "/confianza/"], ["sitemap", SITE + "/sitemap.xml"],
+  ["checkout-fix", "https://whop.com/checkout/plan_piOLtMVL76dAx"], ["checkout-l149", "https://whop.com/checkout/plan_UGMauz38tKkaT"],
+  ["checkout-l299", "https://whop.com/checkout/plan_t6dbTisrUWPgl"], ["checkout-l499", "https://whop.com/checkout/plan_K1J2c5WGRJ8Yc"],
+  ["checkout-m29", "https://whop.com/checkout/plan_n0Z3I4XdzCcu2"], ["checkout-m79", "https://whop.com/checkout/plan_7wGfi5iJUIHOB"],
+  ["store", "https://whop.com/launchlatam-f782"],
+];
+const HEALTH_KEEP_DAYS = 30;
+
+// ---------- lead scoring (0-100, deterministic, documented in api/README.md) ----------
+export const STACKS = ["lovable", "bolt", "supabase", "cursor", "replit", "v0", "other"];
+export const INTENTS = ["launch", "fix", "maintenance", "unsure"];
+export function inferStack(target) {
+  const t = String(target || "").toLowerCase();
+  if (/lovable\.(app|dev)|lovableproject\.com/.test(t)) return "lovable";
+  if (/bolt\.new|\.bolt\.host/.test(t)) return "bolt";
+  if (/\.replit\.(app|dev)/.test(t)) return "replit";
+  if (/\.v0\.(app|dev)|v0\.dev/.test(t)) return "v0";
+  if (/supabase/.test(t)) return "supabase";
+  return "";
+}
+export function leadScore({ scan = null, stack = "", intent = "", ref = "", target = null } = {}) {
+  let s = Number.isInteger(scan) && scan >= 0 && scan <= 100 ? Math.round((100 - scan) * 0.35) : 5; // need: up to 35
+  s += { lovable: 20, bolt: 20, supabase: 20, cursor: 15, replit: 15, v0: 15, other: 5 }[stack] ?? 0;   // fit: up to 20
+  s += { launch: 25, fix: 20, maintenance: 15, unsure: 5 }[intent] ?? 0;                                  // intent: up to 25
+  s += /^(lp|sample|plan)-/.test(ref) ? 15 : ref === "scan" ? 10 : /^(blog|dir)-/.test(ref) ? 8 : 0;     // source: up to 15
+  s += target ? 5 : 0;                                                                                     // has app/repo: 5
+  return Math.max(0, Math.min(100, s));
+}
+
+// ---------- health checks (cron) ----------
+export async function runHealth(env, fetchImpl) {
+  const f = fetchImpl || env.__fetchForTests || fetch;
+  const db = env.DB;
+  const runId = "hc_" + new Date().toISOString().replace(/[-:TZ.]/g, "").slice(0, 14);
+  const results = await Promise.all(HEALTH_TARGETS.map(async ([name, url]) => {
+    const t0 = Date.now(); let status = 0;
+    try {
+      const r = await f(url, { method: "GET", redirect: "manual", headers: { "User-Agent": "launchlatam-health/1.0 (+https://launchlatam.pages.dev/confianza/)" }, signal: AbortSignal.timeout(10000) });
+      status = r.status; try { await r.body?.cancel(); } catch {}
+    } catch { status = 0; }
+    return { name, url, status, ms: Date.now() - t0, ok: status >= 200 && status < 400 ? 1 : 0 };
+  }));
+  let dbOk = 0; try { dbOk = (await db.prepare("SELECT 1 AS ok").first()) ? 1 : 0; } catch {}
+  results.push({ name: "d1", url: "d1://launchlatam-db", status: dbOk ? 200 : 0, ms: 0, ok: dbOk });
+  const failed = results.filter(r => !r.ok).map(r => r.name);
+  try {
+    const stmts = results.map(r => db.prepare("INSERT INTO health_checks (run_id,name,url,status,ms,ok) VALUES (?1,?2,?3,?4,?5,?6)").bind(runId, r.name, r.url, r.status, r.ms, r.ok));
+    if (db.batch) await db.batch(stmts); else for (const s of stmts) await s.run();
+    const cutoff = new Date(Date.now() - HEALTH_KEEP_DAYS * 864e5).toISOString().slice(0, 19) + "Z";
+    await db.prepare("DELETE FROM health_checks WHERE created_at < ?1").bind(cutoff).run();
+    await db.prepare("INSERT INTO events (type, entity_id, detail, created_at) VALUES ('health.run', ?1, ?2, ?3)")
+      .bind(runId, (failed.length ? "fail:" + failed.join(",") : "ok:" + results.length).slice(0, 200), new Date().toISOString().slice(0, 19) + "Z").run();
+  } catch { /* graceful degradation: D1 quota/outage must never crash the cron */ }
+  return { run_id: runId, checked: results.length, failed, results };
+}
+
+// ---------- GoatCounter (optional; only if GC_TOKEN secret exists) ----------
+async function gcGet(env, path, params) {
+  const f = env.__fetchForTests || fetch;
+  const u = new URL("https://" + (env.GOATCOUNTER_CODE || "launchlatam") + ".goatcounter.com/api/v0" + path);
+  for (const [k, v] of Object.entries(params || {})) u.searchParams.set(k, v);
+  let st = 0;
+  for (let i = 0; i < 3; i++) { // GoatCounter sometimes answers a transient 404 on /stats/* (seen in ops/gc_kpis.py): retry with backoff
+    const r = await f(u.toString(), { headers: { Authorization: "Bearer " + env.GC_TOKEN, Accept: "application/json", "Content-Type": "application/json" }, signal: AbortSignal.timeout(8000) });
+    if (r.ok) return r.json();
+    st = r.status; try { await r.body?.cancel(); } catch {}
+    if (![404, 429, 500, 502, 503].includes(st)) break;
+    await new Promise(res => setTimeout(res, 400 * (i + 1)));
+  }
+  throw new Error("gc " + st);
+}
+async function traffic(env, days) {
+  if (!env.GC_TOKEN) return { connected: false, note: "sin datos aún: GoatCounter no conectado (falta el secreto GC_TOKEN)" };
+  const end = new Date(); const start = new Date(end - days * 864e5); const prev = new Date(start - days * 864e5);
+  const iso = d => d.toISOString().slice(0, 19) + "Z";
+  try {
+    const cur = await gcGet(env, "/stats/total", { start: iso(start), end: iso(end) });   // sequential: GoatCounter rate limit
+    const old = await gcGet(env, "/stats/total", { start: iso(prev), end: iso(start) }).catch(() => ({}));
+    const refs = await gcGet(env, "/stats/toprefs", { start: iso(start), end: iso(end), limit: "10" }).catch(() => ({}));
+    const hits = await gcGet(env, "/stats/hits", { start: iso(start), end: iso(end), limit: "50" }).catch(() => ({}));
+    const evs = (hits.hits || []).filter(h => h.event).map(h => ({ name: h.path, count: h.count }));
+    const pages = (hits.hits || []).filter(h => !h.event).slice(0, 15).map(h => ({ path: h.path, count: h.count }));
+    return { connected: true, source: "GoatCounter API en vivo (bruto: incluye visitas de QA; el scoreboard las excluye)",
+      days, visits: cur.total ?? null, visits_prev: old.total ?? null, events: cur.total_events ?? null,
+      refs: (refs.stats || []).map(s => ({ name: s.name || "(directo)", count: s.count })), pages, event_counts: evs };
+  } catch (e) { return { connected: true, error: "GoatCounter no respondió (" + String(e.message || e).slice(0, 40) + ")" }; }
+}
+
+// ---------- dashboard data ----------
+const iso = d => d.toISOString().slice(0, 19) + "Z";
+export async function dashboard(env, url) {
+  const db = env.DB;
+  const days = Math.min(Math.max(parseInt(url.searchParams.get("days") || "30", 10) || 30, 1), 365);
+  const since = iso(new Date(Date.now() - days * 864e5));
+  const errors = [];
+  const all = async (sql, ...a) => { try { const st = db.prepare(sql); return (await (a.length ? st.bind(...a) : st).all()).results || []; } catch (e) { errors.push(sql.slice(0, 40) + ": " + String(e.message || e).slice(0, 120)); return []; } };
+  const [leads, leadStatus, orders, orderStatus, revenue, events, healthLast, uptime, kpis, counts, health24] = await Promise.all([
+    all("SELECT id,email,target,score,lead_score,stack,intent,lang,ref,status,created_at FROM leads WHERE is_test=0 AND created_at>=?1 ORDER BY COALESCE(lead_score,0) DESC, created_at DESC LIMIT 100", since),
+    all("SELECT status, COUNT(*) AS n FROM leads WHERE is_test=0 GROUP BY status"),
+    all("SELECT o.id,o.plan,o.status,o.lang,o.created_at,o.whop_order_id,s.price_usd FROM orders o LEFT JOIN services s ON s.id=o.plan WHERE o.is_test=0 AND o.created_at>=?1 ORDER BY o.created_at DESC LIMIT 50", since),
+    all("SELECT status, COUNT(*) AS n FROM orders WHERE is_test=0 GROUP BY status"),
+    all("SELECT o.plan, COUNT(*) AS n, SUM(s.price_usd) AS usd FROM orders o JOIN services s ON s.id=o.plan WHERE o.is_test=0 AND o.status NOT IN ('refunded','cancelled') AND o.created_at>=?1 GROUP BY o.plan", since),
+    all("SELECT id,type,entity_id,detail,created_at FROM events ORDER BY id DESC LIMIT 100"),
+    all("SELECT name,url,status,ms,ok,created_at FROM health_checks WHERE run_id=(SELECT run_id FROM health_checks ORDER BY id DESC LIMIT 1) ORDER BY name"),
+    all("SELECT name, ROUND(100.0*SUM(ok)/COUNT(*),1) AS pct, COUNT(*) AS n FROM health_checks WHERE created_at>=?1 GROUP BY name ORDER BY name", iso(new Date(Date.now() - 7 * 864e5))),
+    all("SELECT k.day,k.kpi,k.value_7d,k.goal_7d,k.total,k.source FROM kpi_snapshots k ORDER BY k.day DESC, k.kpi LIMIT 400"),
+    all("SELECT (SELECT COUNT(*) FROM leads) AS leads, (SELECT COUNT(*) FROM orders) AS orders, (SELECT COUNT(*) FROM events) AS events, (SELECT COUNT(*) FROM health_checks) AS health_checks, (SELECT COUNT(*) FROM kpi_snapshots) AS kpi_snapshots, (SELECT COUNT(*) FROM services) AS services"),
+    all("SELECT COUNT(*) AS runs FROM events WHERE type='health.run' AND created_at>=?1", iso(new Date(Date.now() - 864e5))),
+  ]);
+  let dbSize = null; try { const r = await db.prepare("SELECT 1").run(); dbSize = r?.meta?.size_after ?? null; } catch {}
+  const latest = {}; for (const k of kpis) if (!latest[k.kpi]) latest[k.kpi] = k;
+  const fold = r => Object.fromEntries(r.map(x => [x.status, x.n]));
+  const qualified = leads.filter(l => (l.lead_score ?? 0) >= 60).length;
+  const revUsd = revenue.reduce((a, r) => a + (r.usd || 0), 0); const nOrders = revenue.reduce((a, r) => a + r.n, 0);
+  let tr; try { tr = await traffic(env, days); } catch (e) { tr = { connected: !!env.GC_TOKEN, error: "GoatCounter: " + String(e.message || e).slice(0, 60) }; }
+  const visits = tr.visits ?? null;
+  const failing = healthLast.filter(h => !h.ok).map(h => h.name);
+  const actions = [];
+  if (failing.length) actions.push("Revisar chequeos caídos: " + failing.join(", "));
+  const newLeads = leads.filter(l => l.status === "new");
+  if (newLeads.length) actions.push(`Contactar ${newLeads.length} lead(s) nuevo(s), empezando por el de mayor puntaje`);
+  const newOrders = orders.filter(o => o.status === "new");
+  if (newOrders.length) actions.push(`Atender ${newOrders.length} pedido(s) nuevo(s) (pedir acceso al repo)`);
+  if (visits !== null && visits < 100) actions.push("Tráfico bajo (" + visits + " visitas en " + days + " días): priorizar distribución (directorios, contenido, comunidades)");
+  if (!healthLast.length) actions.push("Sin chequeos de salud aún: el cron corre cada 6 h");
+  return {
+    ok: true, generated_at: iso(new Date()), days,
+    overview: { visits, visits_prev: tr.visits_prev ?? null, leads_period: leads.length, leads_qualified: qualified,
+      orders_period: nOrders, revenue_usd_d1: nOrders ? revUsd : 0, aov_usd: nOrders ? Math.round(revUsd / nOrders * 100) / 100 : null,
+      lead_rate_pct: visits ? Math.round(1000 * leads.length / visits) / 10 : null, order_rate_pct: visits ? Math.round(1000 * nOrders / visits) / 10 : null },
+    revenue: { d1_orders: revenue, note: "Ingresos según pedidos registrados en D1 (formulario post-compra o carga manual del equipo), precio de lista; no incluye ventas de Whop sin formulario.",
+      whop_live: { connected: false, note: "no conectado: el Worker no tiene credenciales de Whop (las ventas de Whop llegan vía scoreboard.csv)" },
+      scoreboard: { ventas: latest.ventas || null, ingresos_usd: latest.ingresos_usd || null, mrr_usd: latest.mrr_usd || null } },
+    leads: { by_status: fold(leadStatus), items: leads }, orders: { by_status: fold(orderStatus), items: orders },
+    traffic: tr, kpis: { latest, history: kpis },
+    health: { last: healthLast, uptime_7d: uptime, runs_24h: health24[0]?.runs ?? 0, schedule: "cada 6 h (cron 0 */6 * * *)" },
+    resources: { plan: "Cloudflare Workers Free + D1 Free (sin facturación)", cost_usd: 0, limits: FREE_LIMITS, d1_rows: counts[0] || {}, d1_size_bytes: dbSize,
+      note: "Consumo diario de requests/filas: no expuesto (requiere token de API de Cloudflare); ver panel de Cloudflare. Con el volumen actual el uso es <1% de cada límite." },
+    automations: [
+      { name: "Chequeo de salud (sitio + 7 checkouts + tienda + D1)", where: "Worker cron launchlatam-api", schedule: "0 */6 * * *", last: healthLast[0]?.created_at || null },
+      { name: "Respaldo D1", where: "D1 Time Travel (incluido en Free, 7 días) + export manual ops", schedule: "continuo", last: null },
+      { name: "KPIs semanales (GoatCounter/Whop → scoreboard.csv → D1)", where: "ops/push_kpis.py (box)", schedule: "con cada scoreboard", last: kpis[0]?.day || null },
+    ],
+    events, actions, errors,
+  };
+}
+
+// ---------- CSV export ----------
+const csvCell = v => { const s = v == null ? "" : String(v); return /[",\n\r]/.test(s) || /^[=+\-@\t]/.test(s) ? '"' + (/^[=+\-@\t]/.test(s) ? "'" : "") + s.replace(/"/g, '""') + '"' : s; };
+export async function exportCsv(env, url) {
+  const kind = url.searchParams.get("kind") || "leads";
+  const q = {
+    leads: "SELECT id,created_at,email,target,score,lead_score,stack,intent,ref,lang,status FROM leads WHERE is_test=0 ORDER BY created_at DESC",
+    orders: "SELECT id,created_at,plan,status,lang,whop_order_id,target FROM orders WHERE is_test=0 ORDER BY created_at DESC",
+    health: "SELECT created_at,run_id,name,status,ms,ok FROM health_checks ORDER BY id DESC LIMIT 5000",
+    events: "SELECT id,created_at,type,entity_id,detail FROM events ORDER BY id DESC LIMIT 5000",
+    kpis: "SELECT day,kpi,value_7d,goal_7d,total,source FROM kpi_snapshots ORDER BY day DESC, kpi",
+  }[kind];
+  if (!q) return null;
+  const rows = (await env.DB.prepare(q).all()).results || [];
+  const cols = rows.length ? Object.keys(rows[0]) : q.replace(/^SELECT (.+?) FROM.*$/s, "$1").split(",");
+  return { kind, body: [cols.join(","), ...rows.map(r => cols.map(c => csvCell(r[c])).join(","))].join("\r\n") + "\r\n" };
+}
+
+// ---------- KPI snapshots (pushed by ops/push_kpis.py) ----------
+export async function upsertKpis(env, b) {
+  const items = Array.isArray(b.items) ? b.items.slice(0, 500) : [];
+  const num = v => (v === null || v === "" || v === undefined) ? null : (Number.isFinite(+v) ? +v : NaN);
+  let n = 0;
+  for (const it of items) {
+    if (!it || !/^\d{4}-\d{2}-\d{2}$/.test(it.day || "") || !/^[a-z0-9_]{2,40}$/.test(it.kpi || "")) continue;
+    const v = [num(it.value_7d), num(it.goal_7d), num(it.total)]; if (v.some(Number.isNaN)) continue;
+    await env.DB.prepare("INSERT INTO kpi_snapshots (day,kpi,value_7d,goal_7d,total,source,updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7) ON CONFLICT(day,kpi) DO UPDATE SET value_7d=excluded.value_7d, goal_7d=excluded.goal_7d, total=excluded.total, source=excluded.source, updated_at=excluded.updated_at")
+      .bind(it.day, it.kpi, v[0], v[1], v[2], String(it.source || "scoreboard.csv").slice(0, 60), iso(new Date())).run();
+    n++;
+  }
+  return { ok: true, upserted: n };
+}

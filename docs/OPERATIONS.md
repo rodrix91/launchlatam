@@ -50,3 +50,12 @@ All QA scripts take the base from `BASE` (default `https://launchlatam.pages.dev
   `https://rodrix91.github.io`. Remove the old one once Whop and published links point to the new domain.
 - GoatCounter has no host filter; `tools/gc_kpis.py` folds old `/launchlatam/...` paths into the new root paths.
 - Pages rollback: Cloudflare dashboard → Pages → launchlatam → Deployments, or redeploy an older commit.
+
+
+## Growth engine (2026-12-10)
+- Private dashboard: https://launchlatam-api.rodrixlabs-launchlatam-cloudflare.workers.dev/dashboard — paste the admin token
+  (file: `/workspace/quiposa/ops/secrets/launchlatam-admin-token.txt`, a link to `/workspace/quiposa/.secrets/launchlatam-api-admin-token.txt`, chmod 600; never print it).
+- KPIs into the dashboard: `python3 ops/push_kpis.py` after each scoreboard update (idempotent).
+- Health: cron every 6 h; manual run `ops/admin.py`-style `POST /admin/health-run`. Failures appear in "Próximas acciones".
+- Live traffic needs the Worker secret `GC_TOKEN` (GoatCounter API token, set 2026-12-10). Rotate: `tr -d '\n' < token | wr.sh secret put GC_TOKEN` from `api/`.
+- Rollback: site `wr.sh pages deployment list --project-name launchlatam` then re-promote the previous deployment in the dashboard, or `git revert` + `./deploy.sh`; API `cd api && wr.sh rollback`. D1: Time Travel restore (7 days).

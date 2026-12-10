@@ -140,3 +140,15 @@ html{overflow-x:clip}@media (max-width:900px){.stamp{right:8px}}
 .sample-report .report{margin-top:.5rem}
 .sample-report .finding p{margin:.35rem 0 0;font-weight:400;font-size:.95rem}
 .sample-report .ctas{margin-top:.9rem}
+/* Growth engine 2026-12-10: plan quiz, plan table, lead box, checklist */
+.quiz-q{border:1.5px solid var(--line);border-radius:14px;padding:.8rem 1rem;margin:0 0 1rem;background:var(--sal);color:var(--volcan);min-width:0}
+.quiz-q legend{font-weight:700;padding:0 .35rem}.quiz-q label{display:flex;align-items:center;gap:.6rem;min-height:44px;cursor:pointer}
+.quiz-q input{width:1.15rem;height:1.15rem;accent-color:var(--achiote-btn)}
+.plans-wrap{overflow-x:auto;max-width:100%}.plans{border-collapse:collapse;width:100%;background:var(--sal);border-radius:14px}
+@media (max-width:760px){.plans thead{display:none}.plans tr{display:block;padding:.6rem 0;border-bottom:1px solid var(--line)}.plans th,.plans td{display:block;border:0;padding:.25rem .9rem}.plans th{font-size:1.1rem}}
+.plans th,.plans td{padding:.75rem;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.plans thead th{font-family:var(--mono);font-size:.8rem;text-transform:uppercase}
+.lead-box{color:var(--volcan);margin-top:1.5rem;padding:1.2rem;border:1.5px solid var(--volcan);border-radius:var(--r);background:var(--sal);max-width:640px}
+.lead-box input[type=email]{min-height:44px;padding:.5rem .7rem;border:1.5px solid var(--volcan);border-radius:10px;font:inherit}
+.lead-box .cons{display:flex;gap:.6rem;align-items:flex-start;margin:.5rem 0 1rem}.lead-box .cons input{margin-top:.35rem;width:1.1rem;height:1.1rem}
+.hp,.vh{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.checklist li{margin:.4rem 0}#plan-rec{margin-top:1.5rem}#plan-rec:focus{outline:3px solid var(--achiote);outline-offset:3px}

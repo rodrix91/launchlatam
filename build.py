@@ -3,11 +3,12 @@
 import json, os, html, datetime, re, hashlib, shutil, glob as _glob
 from siteconf import BASE, OLD_BASE  # public base URL (see siteconf.py)
 from urllib.parse import urlsplit as _us
+from growth import PLAN_ALTS, TRUST_ALTS
 BASE_HOST = _us(BASE).netloc
 BASE_PATH = _us(BASE).path or ""
 ROOT = os.environ.get("OUT", os.path.join(os.path.dirname(os.path.abspath(__file__)), "site"))
 # Fingerprinted public names (hash_static_assets() rewrites these before pages are written).
-CSS_FILE, SCAN_FILE, SCAN_LAZY_FILE = "site.css", "scan.js", "scan-lazy.js"
+CSS_FILE, SCAN_FILE, SCAN_LAZY_FILE, PLAN_FILE = "site.css", "scan.js", "scan-lazy.js", "plan.js"
 TODAY = datetime.date.today().isoformat()
 MAIL = "rodrixlabs@mail.grokbot.com"
 # T-101 analytics: GoatCounter site code (the "CODIGO" in https://CODIGO.goatcounter.com). Empty = analytics fully omitted.
@@ -69,12 +70,13 @@ def page(lang, path, title, desc, body, alts=None, schema=None, dock=None, og=No
     nav_lbl={"es":"Principal","pt":"Principal","en":"Main"}[lang]
     dock_html = f'<nav class="dock" aria-label="{nav_lbl}">' + "".join(items) + '</nav>'
     uc = URLSCAN_CONNECT if 'id="url-form"' in body else ""  # T-108: worker origin only on pages with the URL form
-    use_api = bool(API) and ((FEATURE_LEADS and 'id="scan-form"' in body) or (FEATURE_ORDER_INTAKE and 'id="intake-form"' in body))
+    use_api = bool(API) and ((FEATURE_LEADS and ('id="scan-form"' in body or 'id="plan-lead"' in body)) or (FEATURE_ORDER_INTAKE and 'id="intake-form"' in body))
     ac = (" " + API) if use_api else ""
     api_meta = f'<meta name="ll-api" content="{API}" data-forms="{BASE}/assets/forms.js" data-privacy="{BASE}{PRIV_PATH[lang]}" data-leads="{int(FEATURE_LEADS)}" data-intake="{int(FEATURE_ORDER_INTAKE)}">' if use_api else ""
     fjs = f'<script src="{BASE}/assets/forms.js" defer></script>' if (use_api and 'id="intake-form"' in body) else ""
     # T-110: blog pages with the embedded scan box load a tiny loader; scan.js is fetched lazily (near the box / on interaction).
     sjs = SCAN_LAZY_FILE if "data-lazy-scan" in body else SCAN_FILE
+    if 'id="plan-quiz"' in body: fjs += f'<script src="{BASE}/assets/{PLAN_FILE}" defer></script>'
 
     return f'''<!doctype html><html lang="{hl}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{html.escape(title)}</title><meta name="description" content="{html.escape(desc)}">
@@ -105,13 +107,13 @@ def foot(lang, tag, news, legal, links):
 FOOT = {
  "es": foot("es","Dejamos tu app hecha con IA lista para lanzar y cobrar en Latinoamérica.","Boletín semanal: seguridad, cobros y lanzamiento de apps hechas con IA. Sin spam, te das de baja cuando quieras.",
    f'<li><a href="{BASE}/terminos/">Términos</a></li><li><a href="{BASE}/privacidad/">Privacidad</a></li><li><a href="{BASE}/devoluciones/">Devoluciones</a></li><li><a href="{BASE}/cancelacion/">Cancelación</a></li>',
-   f'<li><a href="{BASE}/blog/">Blog</a></li><li><a href="{BASE}/sobre/">Sobre nosotros</a></li><li><a href="{BASE}/escaneo/">Escaneo gratis</a></li><li><a href="{BASE}/auditoria-seguridad-lovable/">Auditoría de seguridad Lovable</a></li><li><a href="{BASE}/revisar-rls-supabase/">Revisar RLS de Supabase</a></li><li><a href="{BASE}/afiliados/">Afiliados</a></li><li><a href="{BASE}/llms.txt">llms.txt</a></li>'),
+   f'<li><a href="{BASE}/blog/">Blog</a></li><li><a href="{BASE}/sobre/">Sobre nosotros</a></li><li><a href="{BASE}/escaneo/">Escaneo gratis</a></li><li><a href="{BASE}/auditoria-seguridad-lovable/">Auditoría de seguridad Lovable</a></li><li><a href="{BASE}/revisar-rls-supabase/">Revisar RLS de Supabase</a></li><li><a href="{BASE}/planes/">Planes y precios</a></li><li><a href="{BASE}/confianza/">Centro de confianza</a></li><li><a href="{BASE}/afiliados/">Afiliados</a></li><li><a href="{BASE}/llms.txt">llms.txt</a></li>'),
  "pt": foot("pt","Deixamos seu app feito com IA pronto para lançar e cobrar na América Latina.","Boletim semanal (em espanhol): segurança, pagamentos e lançamento de apps feitos com IA.",
    f'<li><a href="{BASE}/pt/termos/">Termos</a></li><li><a href="{BASE}/pt/privacidade/">Privacidade</a></li><li><a href="{BASE}/pt/reembolsos/">Reembolsos</a></li><li><a href="{BASE}/pt/cancelamento/">Cancelamento</a></li>',
-   f'<li><a href="{BASE}/pt/blog/">Blog</a></li><li><a href="{BASE}/pt/sobre/">Sobre nós</a></li><li><a href="{BASE}/pt/#escaneo">Scan grátis</a></li><li><a href="{BASE}/pt/auditoria-seguranca-lovable/">Auditoria de segurança Lovable</a></li><li><a href="{BASE}/pt/verificar-rls-supabase/">Verificar RLS do Supabase</a></li><li><a href="{BASE}/pt/afiliados/">Afiliados</a></li>'),
+   f'<li><a href="{BASE}/pt/blog/">Blog</a></li><li><a href="{BASE}/pt/sobre/">Sobre nós</a></li><li><a href="{BASE}/pt/#escaneo">Scan grátis</a></li><li><a href="{BASE}/pt/auditoria-seguranca-lovable/">Auditoria de segurança Lovable</a></li><li><a href="{BASE}/pt/verificar-rls-supabase/">Verificar RLS do Supabase</a></li><li><a href="{BASE}/pt/planos/">Planos e preços</a></li><li><a href="{BASE}/pt/confianca/">Central de confiança</a></li><li><a href="{BASE}/pt/afiliados/">Afiliados</a></li>'),
  "en": foot("en","We make your AI-built app ready to launch and get paid in Latin America.","Weekly newsletter (in Spanish): security, payments and launching AI-built apps.",
    f'<li><a href="{BASE}/en/terms/">Terms</a></li><li><a href="{BASE}/en/privacy/">Privacy</a></li><li><a href="{BASE}/en/refunds/">Refunds</a></li><li><a href="{BASE}/en/cancellation/">Cancellation</a></li>',
-   f'<li><a href="{BASE}/en/blog/">Blog</a></li><li><a href="{BASE}/en/about/">About</a></li><li><a href="{BASE}/en/#escaneo">Free scan</a></li><li><a href="{BASE}/en/lovable-security-audit/">Lovable security audit</a></li><li><a href="{BASE}/en/check-supabase-rls/">Check Supabase RLS</a></li><li><a href="{BASE}/en/affiliates/">Affiliates</a></li>'),
+   f'<li><a href="{BASE}/en/blog/">Blog</a></li><li><a href="{BASE}/en/about/">About</a></li><li><a href="{BASE}/en/#escaneo">Free scan</a></li><li><a href="{BASE}/en/lovable-security-audit/">Lovable security audit</a></li><li><a href="{BASE}/en/check-supabase-rls/">Check Supabase RLS</a></li><li><a href="{BASE}/en/plans/">Plans and pricing</a></li><li><a href="{BASE}/en/trust/">Trust center</a></li><li><a href="{BASE}/en/affiliates/">Affiliates</a></li>'),
 }
 
 # ---------- HOME COPY ----------
@@ -438,8 +440,8 @@ def home(lang):
 <section id="problema" class="band"><div class="wrap"><p class="mono">{c["pk"]}</p><h2>{c["ph"]}</h2><div class="evidence">{ev}</div></div></section>
 <section id="como"><div class="wrap"><p class="mono">{c["hk"]}</p><h2>{c["hh"]}</h2><ol class="route">{steps}</ol></div></section>
 {scan_block(lang, c, sample={"pt": "sample-pt", "en": "sample-en"}.get(lang))}
-<section id="precios" style="background:var(--arena-2)"><div class="wrap"><p class="mono">{c["prk"]}</p><h2>{c["prh"]}</h2><p class="muted">{c["prp"]}</p><div class="tickets">{tk}</div><div class="subs">{subs}</div></div></section>
-<section id="faq"><div class="wrap" style="max-width:860px"><p class="mono">{c["fk"]}</p><h2>{c["fh"]}</h2>{faq}</div></section>
+<section id="precios" style="background:var(--arena-2)"><div class="wrap"><p class="mono">{c["prk"]}</p><h2>{c["prh"]}</h2><p class="muted">{c["prp"]}</p><p><a class="btn s" href="{BASE}{PLAN_ALTS[lang]}">{ {"es":"¿No sabés cuál elegir? Test de 30 segundos","pt":"Não sabe qual escolher? Teste de 30 segundos","en":"Not sure which one? 30-second quiz"}[lang] } →</a></p><div class="tickets">{tk}</div><div class="subs">{subs}</div></div></section>
+<section id="faq"><div class="wrap" style="max-width:860px"><p class="mono">{c["fk"]}</p><h2>{c["fh"]}</h2>{faq}<p style="margin-top:1.5rem"><a href="{BASE}{PLAN_ALTS[lang]}#faq">{ {"es":"Más preguntas por tema","pt":"Mais perguntas por tema","en":"More questions by topic"}[lang] }</a> · <a href="{BASE}{TRUST_ALTS[lang]}">{ {"es":"Centro de confianza: qué datos guardamos y garantía","pt":"Central de confiança: dados que guardamos e garantia","en":"Trust center: what data we keep and our guarantee"}[lang] }</a></p></div></section>
 <section id="nosotros" class="band"><div class="wrap"><p class="mono">{c["ak"]}</p><h2>{c["ah"]}</h2><p class="muted" style="max-width:62ch;font-size:1.15rem">{c["ap"]}</p></div></section>
 <section><div class="wrap"><p class="mono">{c["bk"]}</p><h2>{c["bh"]}</h2><div class="cards">{blog}</div></div></section>'''
     schema = [
@@ -478,6 +480,7 @@ def prose_page(lang, path, title, desc, inner, alts=None, schema=None, og=None):
     return page(lang, path, title, desc, f'<article class="wrap prose" style="padding:3rem 0 5rem">{inner}</article>', alts, schema, og=og)
 
 from content import POST_BODIES, POST_FAQ, POST_HOWTO, POST_FAQ_PT, ABOUT
+import growth
 import markdown, re as _re
 LEGAL_SRC = os.environ.get("LEGAL", "/workspace/quiposa/legal")
 # (doc, {lang: path}) — source: legal/<doc>.<lang>.md (single source of truth, see quiposa/legal/README.md)
@@ -498,7 +501,7 @@ def legal_html(doc, lang):
 import sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools")); import og
 def hash_static_assets():
     """Copy site.css / scan.js / scan-lazy.js to content-hashed names and point pages at them."""
-    global CSS_FILE, SCAN_FILE, SCAN_LAZY_FILE
+    global CSS_FILE, SCAN_FILE, SCAN_LAZY_FILE, PLAN_FILE
     assets = os.path.join(ROOT, "assets")
     def version(src_name, prefix, ext):
         src = os.path.join(assets, src_name)
@@ -516,6 +519,7 @@ def hash_static_assets():
     CSS_FILE = version("site.css", "site", "css")
     SCAN_FILE = version("scan.js", "scan", "js")
     SCAN_LAZY_FILE = version("scan-lazy.js", "scan-lazy", "js")
+    PLAN_FILE = version("plan.js", "plan", "js")
 
 hash_static_assets()
 urls = []
@@ -566,6 +570,10 @@ for _l, _d in AFF.items():
     _sch = [{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":q,"acceptedAnswer":{"@type":"Answer","text":_re.sub(r"<[^>]+>", "", a).strip()}} for q, a in _faq]}] if _faq else None
     write(_d["path"], prose_page(_l, _d["path"], _d["title"], _d["desc"], f'<h1 style="font-size:clamp(2rem,4.5vw,3.2rem)">{_h1}</h1>{_h}', AFF_ALTS, schema=_sch))
     urls.append((_d["path"], "0.7", AFF_ALTS))
+# Growth engine 2026-12-10: plan picker + transparent plans + FAQ by intent, and trust center (growth.py).
+for _l in LOCALES:
+    write(growth.PLAN_ALTS[_l], growth.plans_page(_l, C, W, BASE, MAIL, page)); urls.append((growth.PLAN_ALTS[_l], "0.9", growth.PLAN_ALTS))
+    write(growth.TRUST_ALTS[_l], growth.trust_page(_l, BASE, MAIL, prose_page)); urls.append((growth.TRUST_ALTS[_l], "0.6", growth.TRUST_ALTS))
 # blog (index per language + articles)
 BLOG_ALTS = dict(BLOG_ROOT)
 for lang in LOCALES:
@@ -701,6 +709,8 @@ llms = f"""# LaunchLatam
 - [Blog (es)]({BASE}/blog/) · [Blog (pt)]({BASE}/pt/blog/) · [Blog (en)]({BASE}/en/blog/)
 - Security audit for Lovable + Supabase apps from $29: [es]({BASE}/auditoria-seguridad-lovable/) · [pt]({BASE}/pt/auditoria-seguranca-lovable/) · [en]({BASE}/en/lovable-security-audit/)
 - Free Supabase RLS check (automated, not an audit) for Lovable apps: [es]({BASE}/revisar-rls-supabase/) · [pt]({BASE}/pt/verificar-rls-supabase/) · [en]({BASE}/en/check-supabase-rls/)
+- Plans and pricing with a 4-question plan picker, plan table (price, scope, delivery time) and FAQ by intent: [es]({BASE}/planes/) · [pt]({BASE}/pt/planos/) · [en]({BASE}/en/plans/)
+- Trust center (facts only: how the scan works, what we never ask for or store, where data lives, refund guarantee, open methodology, what we don't have yet): [es]({BASE}/confianza/) · [pt]({BASE}/pt/confianca/) · [en]({BASE}/en/trust/)
 - Affiliate program (30% of the first payment, no fixed cost, no application; tracking and payout by Whop): [es]({BASE}/afiliados/) · [pt]({BASE}/pt/afiliados/) · [en]({BASE}/en/affiliates/)
 """ + "".join(f"- [{p['title']}]({BASE}{post_path(p)}) ({p['lang']}): {p['desc']}\n" for p in POSTS) + f"""
 ## FAQ

@@ -17,7 +17,10 @@
 // Privacy: no request logging (observability off), IPs are only used as rate-limit keys inside
 // Cloudflare's Rate Limiting counters and are never written to D1. The events table holds ids only.
 
-export const VERSION = "1.0.0";
+import { leadScore, inferStack, STACKS, INTENTS, runHealth, dashboard, exportCsv, upsertKpis } from "./engine.js";
+import { DASH_HTML, DASH_JS } from "./dashboard.js";
+export { runHealth };
+export const VERSION = "1.1.0";
 export const ORDER_STATUSES = ["new", "contacted", "access_granted", "in_progress", "delivered", "closed", "refunded", "cancelled"];
 export const LEAD_STATUSES = ["new", "contacted", "converted", "closed"];
 const LANGS = ["es", "pt", "en"];
@@ -162,6 +165,13 @@ async function planExists(db, plan) {
   return !!(await db.prepare("SELECT id FROM services WHERE id = ?1 AND active = 1 AND kind != 'free'").bind(plan).first());
 }
 
+// Graceful degradation: a D1 quota/outage answers 503 "temporarily_unavailable" (the form then shows the mail fallback).
+async function guard(fn) {
+  try { return await fn(); } catch (e) {
+    if (e instanceof HttpError) throw e;
+    throw new HttpError(503, "temporarily_unavailable", { "Retry-After": "3600" });
+  }
+}
 // ---------- public handlers ----------
 async function publicPost(request, env, okOrigin, kind) {
   // Browser-only endpoints: the Origin must be the site (blocks cross-site form posts and naive scripts).
@@ -183,10 +193,14 @@ async function publicPost(request, env, okOrigin, kind) {
   if (kind === "lead") {
     const target = cleanTarget(b.target, false);
     const score = Number.isInteger(b.score) && b.score >= 0 && b.score <= 100 ? b.score : null;
+    const ref = cleanRef(b.ref) || "scan";
+    const stack = STACKS.includes(b.stack) ? b.stack : inferStack(target);
+    const intent = INTENTS.includes(b.intent) ? b.intent : "";
+    const ls = leadScore({ scan: score, stack, intent, ref, target });
     const id = newId("lead"); const t = now();
-    await db.prepare("INSERT INTO leads (id,email,target,score,lang,ref,status,consent_version,is_test,created_at,updated_at) VALUES (?1,?2,?3,?4,?5,?6,'new',?7,?8,?9,?9)")
-      .bind(id, email, target, score, lang, cleanRef(b.ref) || "scan", cv, isTest, t).run();
-    await logEvent(db, "lead.created", id, isTest ? "test" : "");
+    await guard(() => db.prepare("INSERT INTO leads (id,email,target,score,lang,ref,status,consent_version,is_test,created_at,updated_at,lead_score,stack,intent) VALUES (?1,?2,?3,?4,?5,?6,'new',?7,?8,?9,?9,?10,?11,?12)")
+      .bind(id, email, target, score, lang, ref, cv, isTest, t, ls, stack, intent).run());
+    await logEvent(db, "lead.created", id, "score:" + ls + (isTest ? ",test" : ""));
     return { ok: true, id };
   }
   const whop = cleanWhopId(b.order_id, true);
@@ -259,6 +273,13 @@ async function handleAdmin(request, env, url) {
     const fold = r => Object.fromEntries((r.results || []).map(x => [x.status, x.n]));
     return { ok: true, orders: fold(o), leads: fold(l), flags: { leads: flag(env.FEATURE_LEADS), order_intake: flag(env.FEATURE_ORDER_INTAKE) }, version: VERSION };
   }
+  if (res === "dashboard" && m === "GET" && !id) return dashboard(env, url);
+  if (res === "export" && m === "GET" && !id) {
+    const c = await exportCsv(env, url); if (!c) throw new HttpError(400, "invalid_kind");
+    return new Response(c.body, { status: 200, headers: { ...SEC_HEADERS, "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="launchlatam-${c.kind}.csv"` } });
+  }
+  if (res === "kpis" && m === "POST" && !id) return upsertKpis(env, await readJson(request));
+  if (res === "health-run" && m === "POST" && !id) return runHealth(env);
   if (res === "services" && m === "GET" && !id) return { ok: true, items: (await db.prepare("SELECT * FROM services ORDER BY sort").all()).results || [] };
   if (res === "events" && m === "GET" && !id) {
     const limit = Math.min(Math.max(parseInt(url.searchParams.get("limit") || "50", 10) || 50, 1), 500);
@@ -296,7 +317,12 @@ export async function handle(request, env) {
   const okOrigin = origin && allowedOrigins(env).includes(origin) ? origin : null;
   const p = url.pathname.replace(/\/+$/, "") || "/";
   try {
-    if (p.startsWith("/admin/")) return json(await handleAdmin(request, env, url));
+    if (p.startsWith("/admin/")) { const out = await handleAdmin(request, env, url); return out instanceof Response ? out : json(out); }
+    if ((p === "/dashboard" || p === "/dashboard.js") && request.method === "GET") {
+      const js = p === "/dashboard.js";
+      return new Response(js ? DASH_JS : DASH_HTML, { status: 200, headers: { ...SEC_HEADERS, "Content-Type": js ? "text/javascript; charset=utf-8" : "text/html; charset=utf-8",
+        "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'", "X-Robots-Tag": "noindex, nofollow" } });
+    }
     if (request.method === "OPTIONS") {
       if (!["/lead", "/order-intake", "/config", "/catalog", "/health"].includes(p)) return json({ ok: false, error: "not_found" }, 404);
       return new Response(null, { status: okOrigin ? 204 : 403, headers: { ...SEC_HEADERS, ...cors(okOrigin) } });

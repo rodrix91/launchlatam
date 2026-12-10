@@ -44,3 +44,9 @@ namespace_id = "1102"
 simple = { limit = 60, period = 60 }
 
 # Secrets (never committed): ADMIN_TOKEN (required for /admin/*), TURNSTILE_SECRET (optional).
+
+# Growth engine (2026-12-10): free cron trigger. Health check of key pages, the 7 Whop checkouts, the store and D1
+# every 6 h; results in D1 health_checks (pruned after 30 days) + an audit event. ~15 subrequests per run (free limit 50).
+[triggers]
+crons = ["0 */6 * * *"]
+# Optional secret GC_TOKEN (GoatCounter read-only API token) lets /admin/dashboard show live traffic.
