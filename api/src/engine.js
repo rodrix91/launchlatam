@@ -99,6 +99,97 @@ async function traffic(env, days) {
   } catch (e) { return { connected: true, error: "GoatCounter no respondió (" + String(e.message || e).slice(0, 40) + ")" }; }
 }
 
+// ---------- Whop live (read-only; only if the WHOP_API_KEY secret exists) ----------
+// GET-only calls to the current Whop REST API (https://api.whop.com/api/v1), always filtered by
+// account_id = LaunchLatam (biz_YSCoOO900PaK57). Before reading anything we ask GET /accounts/me which business the
+// key belongs to; if it is not LaunchLatam (e.g. Stack Registry) we stop and read nothing else.
+export const WHOP_ACCOUNT = "biz_YSCoOO900PaK57";
+const WHOP_API = "https://api.whop.com/api/v1";
+const WHOP_TTL_S = 600;
+let whopMem = null; // per-isolate fallback cache
+export function _resetWhopCache() { whopMem = null; }
+async function whopGet(env, path, params) {
+  const f = env.__fetchForTests || fetch;
+  const u = new URL(WHOP_API + path);
+  for (const [k, v] of Object.entries(params || {})) u.searchParams.set(k, v);
+  const r = await f(u.toString(), { method: "GET", headers: { Authorization: "Bearer " + env.WHOP_API_KEY, Accept: "application/json" }, signal: AbortSignal.timeout(8000) });
+  let body = null; try { body = await r.json(); } catch {}
+  return { status: r.status, body };
+}
+const whopErr = (label, res) => {
+  const msg = res.body?.error?.message ? String(res.body.error.message).slice(0, 120) : "";
+  if (res.status === 401) return label + ": clave de Whop inválida (401)";
+  if (res.status === 403) return label + ": la clave no tiene permiso de lectura" + (msg ? " (" + msg + ")" : " (403)");
+  return label + ": Whop respondió " + res.status + (msg ? " (" + msg + ")" : "");
+};
+const amt = a => { // Whop money object {amount:"12.34",currency:"usd"} or plain number
+  if (a == null) return null;
+  if (typeof a === "object") { const n = Number(a.amount); return Number.isFinite(n) ? { n, cur: String(a.currency || "").toLowerCase() } : null; }
+  const n = Number(a); return Number.isFinite(n) ? { n, cur: "usd" } : null;
+};
+async function whopList(env, path) {
+  const items = []; let after = null, total = null;
+  for (let page = 0; page < 10; page++) {
+    const res = await whopGet(env, path, { account_id: WHOP_ACCOUNT, first: "100", ...(after ? { after } : {}) });
+    if (res.status !== 200 || !Array.isArray(res.body?.data)) return { ok: false, error: whopErr(path.slice(1), res), status: res.status };
+    for (const x of res.body.data) {
+      const acc = x.account_id || x.company_id || x.company?.id || x.account?.id;
+      if (acc && acc !== WHOP_ACCOUNT) continue; // never mix in another business
+      items.push(x);
+    }
+    const pi = res.body.page_info || {};
+    if (pi.total_count != null) total = pi.total_count;
+    if (!pi.has_next_page || !pi.end_cursor) return { ok: true, items, truncated: false, total };
+    after = pi.end_cursor;
+  }
+  return { ok: true, items, truncated: true, total };
+}
+export async function whopLive(env) {
+  if (!env.WHOP_API_KEY) return { connected: false, note: "no conectado: el Worker no tiene credenciales de Whop (las ventas de Whop llegan vía scoreboard.csv)" };
+  const now = Date.now();
+  if (whopMem && now - whopMem.t < WHOP_TTL_S * 1000) return { ...whopMem.v, cached: true };
+  const cache = typeof caches !== "undefined" ? caches.default : null;
+  const ck = new Request("https://launchlatam-api.internal/whop-live/" + WHOP_ACCOUNT);
+  if (cache) { try { const hit = await cache.match(ck); if (hit) { const v = await hit.json(); whopMem = { t: now, v }; return { ...v, cached: true }; } } catch {} }
+  const out = { connected: true, account_id: WHOP_ACCOUNT, source: "Whop API v1 en vivo (solo lectura), caché 10 min", fetched_at: iso(new Date()),
+    payments: null, memberships: null, revenue_usd: null, refunded_usd: null, error: null };
+  try {
+    const me = await whopGet(env, "/accounts/me");
+    const owner = me.status === 200 ? me.body?.id : null;
+    if (owner && owner !== WHOP_ACCOUNT) {
+      out.error = "la clave WHOP_API_KEY pertenece a otro negocio de Whop (" + owner + "), no a LaunchLatam; no se leyó nada";
+      out.wrong_account = true;
+    } else {
+      const [pay, mem] = await Promise.all([whopList(env, "/payments"), whopList(env, "/memberships")]);
+      const errs = [];
+      if (pay.ok) {
+        const paid = pay.items.filter(p => p.status === "paid" || (p.paid_at && !["draft", "void", "open"].includes(p.status)));
+        let gross = 0, refunded = 0, other = 0;
+        for (const p of paid) {
+          const a = amt(p.amount_charged) || amt(p.total) || amt(p.final_amount) || amt(p.subtotal);
+          const rf = amt(p.refunded_amount);
+          if (a && a.cur && a.cur !== "usd") { other++; continue; }
+          gross += a ? a.n : 0;
+          if (rf && (!rf.cur || rf.cur === "usd")) refunded += rf.n;
+        }
+        out.payments = { total: pay.items.length, paid: paid.length, truncated: pay.truncated, non_usd: other };
+        out.revenue_usd = Math.round((gross - refunded) * 100) / 100; out.refunded_usd = Math.round(refunded * 100) / 100;
+      } else errs.push(pay.error);
+      if (mem.ok) {
+        const active = mem.items.filter(m => ["active", "trialing", "completed"].includes(m.status)).length;
+        out.memberships = { total: mem.items.length, active, truncated: mem.truncated };
+      } else errs.push(mem.error);
+      if (errs.length) out.error = errs.join(" · ");
+    }
+  } catch (e) { out.error = "Whop no respondió (" + String(e.message || e).slice(0, 60) + ")"; }
+  // Cache successes and permission errors alike for 10 min (limits Whop calls); network failures are not cached.
+  if (!/no respondió/.test(out.error || "")) {
+    whopMem = { t: now, v: out };
+    if (cache) { try { await cache.put(ck, new Response(JSON.stringify(out), { headers: { "Content-Type": "application/json", "Cache-Control": "max-age=" + WHOP_TTL_S } })); } catch {} }
+  }
+  return out;
+}
+
 // ---------- dashboard data ----------
 const iso = d => d.toISOString().slice(0, 19) + "Z";
 export async function dashboard(env, url) {
@@ -125,6 +216,7 @@ export async function dashboard(env, url) {
   const fold = r => Object.fromEntries(r.map(x => [x.status, x.n]));
   const qualified = leads.filter(l => (l.lead_score ?? 0) >= 60).length;
   const revUsd = revenue.reduce((a, r) => a + (r.usd || 0), 0); const nOrders = revenue.reduce((a, r) => a + r.n, 0);
+  let whop; try { whop = await whopLive(env); } catch (e) { whop = { connected: !!env.WHOP_API_KEY, error: "Whop: " + String(e.message || e).slice(0, 60) }; }
   let tr; try { tr = await traffic(env, days); } catch (e) { tr = { connected: !!env.GC_TOKEN, error: "GoatCounter: " + String(e.message || e).slice(0, 60) }; }
   const visits = tr.visits ?? null;
   const failing = healthLast.filter(h => !h.ok).map(h => h.name);
@@ -142,7 +234,7 @@ export async function dashboard(env, url) {
       orders_period: nOrders, revenue_usd_d1: nOrders ? revUsd : 0, aov_usd: nOrders ? Math.round(revUsd / nOrders * 100) / 100 : null,
       lead_rate_pct: visits ? Math.round(1000 * leads.length / visits) / 10 : null, order_rate_pct: visits ? Math.round(1000 * nOrders / visits) / 10 : null },
     revenue: { d1_orders: revenue, note: "Ingresos según pedidos registrados en D1 (formulario post-compra o carga manual del equipo), precio de lista; no incluye ventas de Whop sin formulario.",
-      whop_live: { connected: false, note: "no conectado: el Worker no tiene credenciales de Whop (las ventas de Whop llegan vía scoreboard.csv)" },
+      whop_live: whop,
       scoreboard: { ventas: latest.ventas || null, ingresos_usd: latest.ingresos_usd || null, mrr_usd: latest.mrr_usd || null } },
     leads: { by_status: fold(leadStatus), items: leads }, orders: { by_status: fold(orderStatus), items: orders },
     traffic: tr, kpis: { latest, history: kpis },

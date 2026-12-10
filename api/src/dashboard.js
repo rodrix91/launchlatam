@@ -36,6 +36,12 @@ function table(rows,cols){if(!rows||!rows.length)return'<p class="mut">sin datos
 function bars(rows,lk,vk){if(!rows||!rows.length)return'<p class="mut">sin datos aún</p>';var m=Math.max.apply(null,rows.map(function(r){return r[vk]||0}))||1;return"<table>"+rows.map(function(r){return'<tr title="'+esc(r[lk])+": "+esc(r[vk])+'"><td>'+esc(r[lk])+'</td><td style="width:45%"><div class="bar" style="width:'+Math.round(100*(r[vk]||0)/m)+'%"></div></td><td>'+esc(r[vk])+"</td></tr>"}).join("")+"</table>"}
 function kv(o){var k=Object.keys(o||{});if(!k.length)return'<span class="mut">sin datos aún</span>';return k.map(function(x){return esc(x)+": <b>"+esc(o[x])+"</b>"}).join(" · ")}
 function delta(a,b){if(a==null||b==null)return"";if(!b)return' <span class="mut">(período anterior: '+b+")</span>";var d=Math.round(100*(a-b)/b);return' <span class="'+(d>=0?"ok":"bad")+'">'+(d>=0?"+":"")+d+"% vs anterior</span>"}
+function whopBox(w){w=w||{};if(!w.connected)return'<p>Whop en vivo: <span class="mut">'+esc(w.note||"no conectado")+'</span></p>';var h='<p>Whop en vivo (solo lectura, LaunchLatam '+esc(w.account_id||"")+'): ';
+if(w.wrong_account)return h+'<span class="bad">'+esc(w.error)+'</span></p>';
+var p=w.payments,m=w.memberships;
+h+='</p><div class="kpi"><div>Pagos Whop<b>'+v(p?p.total:null)+'</b></div><div>Pagos cobrados<b>'+v(p?p.paid:null)+'</b></div><div>Ingresos Whop (neto de reembolsos)<b>'+v(w.revenue_usd," USD")+'</b></div><div>Membresías Whop<b>'+v(m?m.total:null)+'</b></div><div>Membresías activas<b>'+v(m?m.active:null)+'</b></div></div>';
+if(w.error)h+='<p class="bad">'+esc(w.error)+'</p>';
+h+='<p class="mut">Consultado '+esc(w.fetched_at)+' UTC'+(w.cached?" (caché, máx. 10 min)":"")+'.</p>';return h}
 function render(d){var o=d.overview,t=d.traffic,r=d.resources,h=d.health,s=d.revenue.scoreboard,kl=d.kpis.latest;
 var sb=function(x){return x?esc(x.value_7d)+" (7 d) · "+esc(x.total)+" acum. <span class=mut>"+esc(x.day)+"</span>":'<span class="mut">sin datos aún</span>'};
 $("app").innerHTML=
@@ -45,7 +51,7 @@ $("app").innerHTML=
 '<div>Visita→lead<b>'+v(o.lead_rate_pct,"%")+'</b></div><div>Visita→pedido<b>'+v(o.order_rate_pct,"%")+'</b></div><div>Costo<b>'+esc(r.cost_usd)+' USD</b></div></div>'+
 '<p class="mut">CAC, CLV, ROI, recompra y abandono: sin datos aún (se calculan cuando haya ventas reales). Generado '+esc(d.generated_at)+' UTC.</p></section>'+
 '<section><h2>Próximas acciones</h2>'+(d.actions.length?"<ol>"+d.actions.map(function(a){return"<li>"+esc(a)+"</li>"}).join("")+"</ol>":'<p class="mut">Nada urgente.</p>')+'</section>'+
-'<section><h2>Ingresos y ventas</h2><p>Whop en vivo: <span class="mut">'+esc(d.revenue.whop_live.note)+'</span></p><p>Scoreboard (Whop vía Cobre):<br>Ventas: '+sb(s.ventas)+'<br>Ingresos USD: '+sb(s.ingresos_usd)+'<br>MRR USD: '+sb(s.mrr_usd)+'</p>'+table(d.revenue.d1_orders,[["plan","Plan"],["n","Pedidos"],["usd","USD"]])+'<p class="mut">'+esc(d.revenue.note)+'</p></section>'+
+'<section><h2>Ingresos y ventas</h2>'+whopBox(d.revenue.whop_live)+'<p>Scoreboard (Whop vía Cobre):<br>Ventas: '+sb(s.ventas)+'<br>Ingresos USD: '+sb(s.ingresos_usd)+'<br>MRR USD: '+sb(s.mrr_usd)+'</p>'+table(d.revenue.d1_orders,[["plan","Plan"],["n","Pedidos"],["usd","USD"]])+'<p class="mut">'+esc(d.revenue.note)+'</p></section>'+
 '<section><h2>Tráfico y marketing</h2>'+(t.connected&&!t.error?'<p class="mut">'+esc(t.source)+'</p><h3>Fuentes</h3>'+bars(t.refs,"name","count")+'<h3>Páginas</h3>'+bars(t.pages,"path","count"):'<p class="mut">'+esc(t.note||t.error)+'</p>')+'</section>'+
 '<section><h2>Embudo (eventos)</h2>'+(t.event_counts?bars(t.event_counts.slice(0,15),"name","count"):'<p class="mut">sin datos aún</p>')+'<p class="mut">Scoreboard: escaneos '+sb(kl.escaneos)+'</p></section>'+
 '<section class="wide"><h2>Leads (por puntaje)</h2><p>'+kv(d.leads.by_status)+'</p>'+table(d.leads.items,[["lead_score","Puntaje"],["created_at","Fecha"],["email","Email"],["target","App/repo"],["score","Escaneo"],["stack","Stack"],["intent","Intención"],["ref","Origen"],["lang","Idioma"],["status","Estado"]])+'</section>'+
