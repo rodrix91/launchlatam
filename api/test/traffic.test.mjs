@@ -66,3 +66,11 @@ test("dashboard: qa+ leads and QA lead/order events are hidden even if is_test w
   const ids = d.events.filter(x => x.type === "lead.created").map(x => x.entity_id);
   assert.deepEqual(ids, ["lead_real0001"]);
 });
+
+test("dashboard events: legacy QA rows with detail exactly 'test' (deleted leads) are hidden too", async () => {
+  const e = env();
+  e.DB.raw.prepare("INSERT INTO events (type,entity_id,detail,created_at) VALUES ('lead.created','lead_old001','test','2026-12-01T00:11:50Z')").run();
+  e.DB.raw.prepare("INSERT INTO events (type,entity_id,detail,created_at) VALUES ('lead.created','lead_real002','score:40','2026-12-01T00:12:50Z')").run();
+  const d = await dash(e);
+  assert.deepEqual(d.events.filter(x => x.type === "lead.created").map(x => x.entity_id), ["lead_real002"]);
+});

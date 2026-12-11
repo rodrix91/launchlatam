@@ -250,7 +250,7 @@ export async function dashboard(env, url) {
     all("SELECT o.id,o.plan,o.status,o.lang,o.created_at,o.whop_order_id,s.price_usd FROM orders o LEFT JOIN services s ON s.id=o.plan WHERE o.is_test=0 AND o.created_at>=?1 ORDER BY o.created_at DESC LIMIT 50", since),
     all("SELECT status, COUNT(*) AS n FROM orders WHERE is_test=0 GROUP BY status"),
     all("SELECT o.plan, COUNT(*) AS n, SUM(s.price_usd) AS usd FROM orders o JOIN services s ON s.id=o.plan WHERE o.is_test=0 AND o.status NOT IN ('refunded','cancelled') AND o.created_at>=?1 GROUP BY o.plan", since),
-    all("SELECT id,type,entity_id,detail,created_at FROM events WHERE NOT ((type='lead.created' AND (detail LIKE '%,test%' OR entity_id IN (SELECT id FROM leads WHERE is_test=1 OR lower(email) LIKE 'qa+%'))) OR (type='order.created' AND (detail LIKE '%test%' OR entity_id IN (SELECT id FROM orders WHERE is_test=1)))) ORDER BY id DESC LIMIT 100"),
+    all("SELECT id,type,entity_id,detail,created_at FROM events WHERE NOT ((type='lead.created' AND ((',' || detail || ',') LIKE '%,test,%' OR entity_id IN (SELECT id FROM leads WHERE is_test=1 OR lower(email) LIKE 'qa+%'))) OR (type='order.created' AND (detail LIKE '%test%' OR entity_id IN (SELECT id FROM orders WHERE is_test=1)))) ORDER BY id DESC LIMIT 100"),
     all("SELECT name,url,status,ms,ok,created_at FROM health_checks WHERE run_id=(SELECT run_id FROM health_checks ORDER BY id DESC LIMIT 1) ORDER BY name"),
     all("SELECT name, ROUND(100.0*SUM(ok)/COUNT(*),1) AS pct, COUNT(*) AS n FROM health_checks WHERE created_at>=?1 GROUP BY name ORDER BY name", iso(new Date(Date.now() - 7 * 864e5))),
     all("SELECT k.day,k.kpi,k.value_7d,k.goal_7d,k.total,k.source FROM kpi_snapshots k ORDER BY k.day DESC, k.kpi LIMIT 400"),
@@ -304,7 +304,7 @@ export async function exportCsv(env, url) {
     leads: "SELECT id,created_at,email,target,score,lead_score,stack,intent,recommended_plan,ref,lang,status FROM leads WHERE is_test=0 AND lower(email) NOT LIKE 'qa+%' ORDER BY created_at DESC",
     orders: "SELECT id,created_at,plan,status,lang,whop_order_id,target FROM orders WHERE is_test=0 ORDER BY created_at DESC",
     health: "SELECT created_at,run_id,name,status,ms,ok FROM health_checks ORDER BY id DESC LIMIT 5000",
-    events: "SELECT id,created_at,type,entity_id,detail FROM events WHERE NOT ((type='lead.created' AND (detail LIKE '%,test%' OR entity_id IN (SELECT id FROM leads WHERE is_test=1 OR lower(email) LIKE 'qa+%'))) OR (type='order.created' AND (detail LIKE '%test%' OR entity_id IN (SELECT id FROM orders WHERE is_test=1)))) ORDER BY id DESC LIMIT 5000",
+    events: "SELECT id,created_at,type,entity_id,detail FROM events WHERE NOT ((type='lead.created' AND ((',' || detail || ',') LIKE '%,test,%' OR entity_id IN (SELECT id FROM leads WHERE is_test=1 OR lower(email) LIKE 'qa+%'))) OR (type='order.created' AND (detail LIKE '%test%' OR entity_id IN (SELECT id FROM orders WHERE is_test=1)))) ORDER BY id DESC LIMIT 5000",
     kpis: "SELECT day,kpi,value_7d,goal_7d,total,source FROM kpi_snapshots ORDER BY day DESC, kpi",
   }[kind];
   if (!q) return null;
