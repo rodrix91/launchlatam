@@ -15,7 +15,7 @@ const ART = [
   { lang: 'es', slug: 'stripe-no-funciona-en-mi-pais', p: '/blog/stripe-no-funciona-en-mi-pais/', scan: '/escaneo/?ref=blog-stripe-no-funciona-en-mi-pais', home: '/', topic: [/solo Stripe/, /Mercado Pago o Pix/, /privacidad y términos/], url: 'https://www.debian.org' },
   { lang: 'pt', slug: 'app-feito-com-ia-e-seguro', p: '/pt/blog/app-feito-com-ia-e-seguro/', scan: '/pt/?ref=blog-app-feito-com-ia-e-seguro#escaneo', home: '/pt/', topic: [/service_role/, /RLS/, /Pix ou Mercado Pago/, /privacidade e termos/], url: 'https://www.w3.org' },
 ];
-const OTHERS = ['/blog/checklist-seguridad-apps-vibe-coding/', '/blog/rls-supabase-lovable/', '/blog/service-role-expuesta-supabase/', '/blog/webhooks-mercado-pago-supabase/', '/pt/blog/pix-no-lovable/'];
+const OTHERS = ['/blog/checklist-seguridad-apps-vibe-coding/', '/blog/rls-supabase-lovable/', '/blog/service-role-expuesta-supabase/', '/blog/webhooks-mercado-pago-supabase/', '/pt/blog/pix-no-lovable/', '/en/blog/is-lovable-app-secure/', '/en/blog/supabase-rls-lovable/'];
 const PROMISE = /100% segur|totalmente segur|fully secure|completely secure|garantizamos|garantimos|garantiza que|we guarantee|sin riesgos|sem riscos|aprobad[oa] por|certificad/i;
 const MIME = { html: 'text/html; charset=utf-8', js: 'application/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', xml: 'application/xml', json: 'application/json', woff2: 'font/woff2', txt: 'text/plain' };
 const results = []; const ok = (lang, name, pass, info = '') => { results.push({ lang, name, pass: !!pass, info }); console.log((pass ? 'PASS' : 'FAIL'), lang, name, String(info).slice(0, 180)); };
@@ -150,6 +150,18 @@ const scanLoaded = reqs => reqs.some(u => isScanJsUrl(u));
     const { ctx, pg, errs, reqs } = await setup(b); const r = await pg.goto(BASE + o, { waitUntil: 'networkidle' });
     const s = await pg.evaluate(() => ({ box: document.querySelectorAll('#escaneo,.scan-note,[data-lazy-scan]').length, old: document.querySelectorAll('article > .report h3').length }));
     ok(o, 'non-pilot article untouched (no embed, generic CTA, scan.js eager)', r.status() === 200 && s.box === 0 && s.old === 1 && scanLoaded(reqs) && errs.length === 0, JSON.stringify(s)); await ctx.close();
+  }
+  // 2026-12-10 EN posts: CTA to the audit landing with ref=blog-<slug>, reciprocal hreflang with the ES original, Article+Breadcrumb+FAQ JSON-LD
+  for (const [slug, es] of [['is-lovable-app-secure', 'app-lovable-es-segura'], ['supabase-rls-lovable', 'rls-supabase-lovable']]) {
+    const { ctx, pg, errs } = await setup(b); const p = '/en/blog/' + slug + '/'; const r = await pg.goto(BASE + p, { waitUntil: 'networkidle' });
+    const d = await pg.evaluate(() => ({ cta: [...document.querySelectorAll('article a')].map(a => a.href), hl: Object.fromEntries([...document.querySelectorAll('link[rel=alternate][hreflang]')].map(l => [l.hreflang, l.href])), types: [...document.querySelectorAll('script[type="application/ld+json"]')].map(s => JSON.parse(s.textContent)['@type']), price: /\$\s?\d/.test(document.querySelector('article').textContent) }));
+    const want = BASE + '/en/lovable-security-audit/?ref=blog-' + slug;
+    ok(p, 'EN post: 200, CTA with ref=blog-<slug>, hreflang en/es-419/x-default, Article+BreadcrumbList+FAQPage, no price, 0 errors',
+      r.status() === 200 && d.cta.includes(want) && d.hl.en === BASE + p && d.hl['es-419'] === BASE + '/blog/' + es + '/' && d.hl['x-default'] === BASE + '/blog/' + es + '/' && ['Article', 'BreadcrumbList', 'FAQPage'].every(t => d.types.includes(t)) && !d.price && errs.length === 0, JSON.stringify({ cta: d.cta.filter(u => /security-audit/.test(u)), hl: d.hl, types: d.types }));
+    await ctx.close();
+    const { ctx: c2, pg: p2 } = await setup(b); const r2 = await p2.goto(BASE + '/blog/' + es + '/', { waitUntil: 'networkidle' });
+    const hl2 = await p2.evaluate(() => Object.fromEntries([...document.querySelectorAll('link[rel=alternate][hreflang]')].map(l => [l.hreflang, l.href])));
+    ok('/blog/' + es + '/', 'ES original links back to the EN post (hreflang en)', r2.status() === 200 && hl2.en === BASE + p, JSON.stringify(hl2)); await c2.close();
   }
   // T-132 sample report on /escaneo/ (ES) and PT/EN home scan entries
   const SAMPLE_PAGES = [['es', '/escaneo/', 'sample-escaneo'], ['pt', '/pt/', 'sample-pt'], ['en', '/en/', 'sample-en']];

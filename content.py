@@ -537,6 +537,162 @@ POST_HOWTO = {
 },
 }
 
+# EN articles (2026-12-10, Yara, approved by John): English versions of two ES originals. Same tkey as the ES post (hreflang is automatic).
+# Figures only from primary sources checked on 2026-12-10: NVD, Matt Palmer, Escape.tech, Veracode, Supabase and Lovable docs.
+POST_BODIES["is-lovable-app-secure"] = """
+<div class="report" style="margin:1.5rem 0"><p><strong>Short answer:</strong> a Lovable app can be secure, but it is not secure by default. The best-documented risk is misconfigured Row Level Security (RLS) in Supabase (<a href="https://nvd.nist.gov/vuln/detail/CVE-2025-48757" rel="noopener">CVE-2025-48757</a>). Before publishing, check that every table has RLS with per-user policies, that the <code>service_role</code> key is not in the frontend or the repo, and that your payment webhooks verify the signature.</p></div>
+<p>Lovable quickly generates a complete app with Supabase as the database. What the agent does not decide for you is who can read each row, where each key ends up, and which payment notifications are genuine. This guide summarizes what public sources say about that risk and how to review your app in 10 minutes. The figures below were checked against the primary sources on December 10, 2026.</p>
+<h2>What the CVE and the 2025–2026 studies show</h2>
+<ul>
+<li><strong>CVE-2025-48757 (NVD).</strong> The entry describes an insufficient Row Level Security policy in Lovable through April 15, 2025, which allows unauthenticated remote attackers to read or write arbitrary database tables of generated sites. It shows a CVSS 3.1 score of 9.3 (Critical) assigned by MITRE, and notes that Lovable disputes it, because each customer is responsible for protecting their app's data (<a href="https://nvd.nist.gov/vuln/detail/CVE-2025-48757" rel="noopener">NVD</a>).</li>
+<li><strong>Matt Palmer, who reported the case.</strong> An automated scan completed on March 21, 2025 found 303 endpoints with inadequate RLS across 170 of 1,645 Lovable projects analyzed (about 10.3%), exposing data such as names, phone numbers, API keys and payment data, while checking only the home pages (<a href="https://mattpalmer.io/posts/2025/05/statement-on-CVE-2025-48757/" rel="noopener">source</a>).</li>
+<li><strong>Escape.tech, vibe-coded apps.</strong> Its team analyzed more than 5,600 public applications (about 4,000 of them built with Lovable, plus Base44, Create.xyz, Vibe Studio and Bolt.new) and found more than 2,000 vulnerabilities, more than 400 exposed secrets and 175 cases of exposed personal data, including medical records, IBANs, phone numbers and emails (<a href="https://escape.tech/blog/methodology-how-we-discovered-vulnerabilities-apps-built-with-vibe-coding/" rel="noopener">methodology, published October 29, 2025 and updated June 17, 2026</a>).</li>
+<li><strong>Veracode, AI-generated code in general.</strong> Its 2025 GenAI Code Security Report (October 2025 update) evaluated code from more than 100 large language models in Java, JavaScript, Python and C#: the generated code introduced risky security flaws in 45% of the tests (<a href="https://www.veracode.com/resources/analyst-reports/2025-genai-code-security-report/" rel="noopener">source</a>).</li>
+</ul>
+<p>The honest reading: none of these sources says Lovable is insecure in itself. They show that a generated app published without reviewing its configuration often leaves something open, and it is almost always the same thing: the database, the keys or the payments. Lovable says as much in its documentation: its checks find common security problems, but they cannot guarantee that an app is secure or replace a full security review (<a href="https://docs.lovable.dev/features/security" rel="noopener">Lovable: Security</a>).</p>
+<h2>The 3 typical risks in a Lovable app</h2>
+<h3>1. Tables without RLS or with open policies</h3>
+<p>According to Supabase, a table in an exposed schema without RLS is readable and writable by any role with a grant on it, and RLS should be enabled on every table in an exposed schema (<a href="https://supabase.com/docs/guides/database/postgres/row-level-security" rel="noopener">RLS documentation</a>). A <code>using (true)</code> policy on private data is equivalent to having no RLS at all. Step by step: <a href="@BASE@/en/blog/supabase-rls-lovable/">Supabase RLS for Lovable apps</a>.</p>
+<p>A quick check in the SQL Editor:</p>
+<pre><code>select tablename, rowsecurity
+from pg_tables
+where schemaname = 'public';</code></pre>
+<p>Every table with <code>rowsecurity = false</code> is open to anyone who has the <code>anon</code> key, which is public. And to list policies that let everything through:</p>
+<pre><code>select tablename, policyname, cmd
+from pg_policies
+where schemaname = 'public' and (qual = 'true' or with_check = 'true');</code></pre>
+<h3>2. <code>anon</code> and <code>service_role</code> keys in the wrong place</h3>
+<p>The public key (<code>anon</code>, or <code>sb_publishable_</code> in newer projects) can live in the browser: it only reaches what RLS allows. The secret key (<code>service_role</code>, or <code>sb_secret_</code>) bypasses RLS and, according to Supabase, must never leave your control (<a href="https://supabase.com/docs/guides/api/api-keys" rel="noopener">API keys documentation</a>). If it has already appeared in the frontend or in a commit, rotate it in Supabase and treat anything it could access as exposed.</p>
+<h3>3. Payment webhooks that do not verify the signature</h3>
+<p>If your Edge Function activates a plan on any POST it receives, someone can fake a payment. Mercado Pago's documentation says every webhook notification carries a secret key in the <code>x-signature</code> header, which lets you validate that the notification is authentic (<a href="https://www.mercadopago.com.ar/developers/es/docs/your-integrations/notifications/webhooks" rel="noopener">webhooks documentation, in Spanish</a>). Any endpoint that grants access based on an incoming notification must verify it before touching the database.</p>
+<h2>How to check it in 10 minutes</h2>
+<ul>
+<li><strong>Minutes 0–2: Lovable's checks.</strong> In your project, open the Security view and click <em>Run checks</em> on the Security check card. Fix what is labeled Critical first (<a href="https://docs.lovable.dev/features/security" rel="noopener">Lovable: Security</a>).</li>
+<li><strong>Minutes 2–4: Supabase Security Advisor.</strong> In the Supabase Dashboard, open the Security Advisor and look for the lints <code>0013_rls_disabled_in_public</code> (a <code>public</code> table without RLS) and <code>0008_rls_enabled_no_policy</code> (RLS enabled but no policies) (<a href="https://supabase.com/docs/guides/database/database-advisors" rel="noopener">Database Advisors</a>).</li>
+<li><strong>Minutes 4–6: open policies.</strong> In the SQL Editor, list the tables without RLS and the policies that let everything through:
+<pre><code>select c.relname as table_without_rls
+from pg_class c join pg_namespace n on n.oid = c.relnamespace
+where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity;
+
+select tablename, policyname, cmd
+from pg_policies
+where schemaname = 'public' and (qual = 'true' or with_check = 'true');</code></pre>
+Every row in the result is something to review.</li>
+<li><strong>Minutes 6–8: keys in plain sight.</strong> Open your published app, open the browser developer tools (Sources, then search in all files) and search for <code>service_role</code>, <code>sb_secret_</code> and <code>APP_USR-</code> (the prefix of Mercado Pago access tokens). If one shows up, rotate it.</li>
+<li><strong>Minutes 8–10: the webhook.</strong> Send your webhook function a POST without the <code>x-signature</code> header. It must respond <code>401</code> and change nothing in the database.</li>
+</ul>
+<p>Steps 3 and 4 can be partly covered by the <a href="@BASE@/en/lovable-security-audit/?ref=blog-is-lovable-app-secure">LaunchLatam free scan</a>: an automated check, not an audit. On a public repo or an app URL it looks for exposed secret keys (such as the <code>service_role</code> key or a Mercado Pago access token) and, in repo mode, for Supabase tables created without RLS. It runs in the browser, needs no account and changes nothing in the app. For authentication, rate limiting, CORS and legal pages, see the <a href="@BASE@/blog/checklist-seguridad-apps-vibe-coding/">security checklist for AI-built apps</a> (in Spanish).</p>
+<h2>Sources</h2>
+<p>Checked on December 10, 2026.</p>
+<ul>
+<li><a href="https://nvd.nist.gov/vuln/detail/CVE-2025-48757" rel="noopener">NVD: CVE-2025-48757</a></li>
+<li><a href="https://mattpalmer.io/posts/2025/05/statement-on-CVE-2025-48757/" rel="noopener">Matt Palmer: statement on CVE-2025-48757</a></li>
+<li><a href="https://escape.tech/blog/methodology-how-we-discovered-vulnerabilities-apps-built-with-vibe-coding/" rel="noopener">Escape: How we discovered over 2k high-impact vulnerabilities in apps built with vibe coding platforms</a></li>
+<li><a href="https://www.veracode.com/resources/analyst-reports/2025-genai-code-security-report/" rel="noopener">Veracode: 2025 GenAI Code Security Report</a></li>
+<li><a href="https://docs.lovable.dev/features/security" rel="noopener">Lovable: Security</a></li>
+<li><a href="https://supabase.com/docs/guides/database/postgres/row-level-security" rel="noopener">Supabase: Row Level Security</a></li>
+<li><a href="https://supabase.com/docs/guides/api/api-keys" rel="noopener">Supabase: API keys</a></li>
+<li><a href="https://supabase.com/docs/guides/database/database-advisors" rel="noopener">Supabase: Database Advisors</a></li>
+<li><a href="https://www.mercadopago.com.ar/developers/es/docs/your-integrations/notifications/webhooks" rel="noopener">Mercado Pago: Webhooks</a> (Spanish)</li>
+</ul>
+"""
+POST_BODIES["supabase-rls-lovable"] = """
+<div class="report" style="margin:1.5rem 0"><p><strong>Short answer:</strong> in a Lovable app backed by Supabase, the public key that ships to the browser (<code>anon</code>, or <code>sb_publishable_</code> in newer projects) is public by design. The only thing stopping anyone from reading or modifying your tables is Row Level Security (RLS). Check that every table in the <code>public</code> schema has RLS enabled, one policy per operation filtered by <code>auth.uid()</code>, and no <code>using (true)</code> policy on private data.</p></div>
+<h2>Why it matters: the data</h2>
+<ul>
+<li>An insufficient Row Level Security policy in apps generated with Lovable allows unauthenticated remote attackers to read or write database tables, an issue recorded as CVE-2025-48757 (<a href="https://nvd.nist.gov/vuln/detail/CVE-2025-48757" rel="noopener">NVD</a>).</li>
+<li>In 2025, Matt Palmer found 170 of 1,645 Lovable apps with data exposed due to missing or inadequate RLS, the case recorded as CVE-2025-48757 (<a href="https://mattpalmer.io/posts/2025/05/statement-on-CVE-2025-48757/" rel="noopener">source</a>).</li>
+<li>Supabase's documentation says that the Table Editor enables row level security for you when you create a table in the Dashboard, and that when you create a table with SQL, you have to enable it yourself (<a href="https://supabase.com/docs/guides/database/tables" rel="noopener">Supabase: Tables and Data</a>). Its guide to securing the API says the same for tables created in the SQL Editor or through another tool (<a href="https://supabase.com/docs/guides/api/securing-your-api" rel="noopener">Supabase: Securing your API</a>).</li>
+</ul>
+<p>Supabase's RLS documentation puts the consequence plainly: a table in an exposed schema without RLS is readable and writable by any role with a grant on it (<a href="https://supabase.com/docs/guides/database/postgres/row-level-security" rel="noopener">source</a>).</p>
+<h2>Step 1: look at Lovable's security checks</h2>
+<p>When you open the publish dialog, Lovable runs its automatic checks in the background. They include database security: for example, a table without row-level security or a rule that lets everyone in. You can also run them whenever you want with <em>Run checks</em> in the project's Security view, and policies can be reviewed under <em>More → Database → Manage → Policies</em> (<a href="https://docs.lovable.dev/features/security" rel="noopener">Lovable documentation</a>). They are a good first filter, but Lovable itself states that its checks cannot guarantee that an app is secure or replace a full security review.</p>
+<h2>Step 2: list tables without RLS with SQL</h2>
+<p>In Supabase, open the <em>SQL Editor</em> and run:</p>
+<pre><code>select tablename, rowsecurity
+from pg_tables
+where schemaname = 'public'
+order by rowsecurity, tablename;</code></pre>
+<p>Every row with <code>rowsecurity = false</code> is an open table. Then look at which policies you have and who they apply to:</p>
+<pre><code>select tablename, policyname, cmd, roles, qual, with_check
+from pg_policies
+where schemaname = 'public';</code></pre>
+<p>Look for policies with <code>qual = true</code> aimed at <code>anon</code> or <code>public</code>: they are equivalent to having no RLS, unless that table is genuinely public.</p>
+<h2>Step 3: test from the outside, the way an attacker would</h2>
+<p>Only on your own project: with the URL and the <code>anon</code> key that are already in your app's frontend, request one row from a private table.</p>
+<pre><code>curl "https://YOUR-PROJECT.supabase.co/rest/v1/profiles?select=*&amp;limit=1" \\
+  -H "apikey: YOUR_ANON_KEY"</code></pre>
+<p>If it returns data without you being signed in, that table is exposed. An empty response (<code>[]</code>) or a permissions error is what you want to see.</p>
+<h2>Step 4: enable RLS and tighten permissions</h2>
+<p>Supabase's guidance is to enable RLS and set the grants to match the app: on projects that still grant <code>anon</code> and <code>authenticated</code> by default, revoke those grants and give back only the operations your app uses (<a href="https://supabase.com/docs/guides/database/postgres/row-level-security" rel="noopener">source</a>).</p>
+<pre><code>alter table public.profiles enable row level security;
+revoke all on table public.profiles from anon, authenticated;
+grant select, insert, update, delete on table public.profiles to authenticated;</code></pre>
+<p>With RLS enabled and no policies, nobody reads anything with the public key. Now add one policy per operation:</p>
+<pre><code>create policy "view own profile" on public.profiles
+  for select to authenticated
+  using ( (select auth.uid()) = user_id );
+
+create policy "create own profile" on public.profiles
+  for insert to authenticated
+  with check ( (select auth.uid()) = user_id );
+
+create policy "edit own profile" on public.profiles
+  for update to authenticated
+  using ( (select auth.uid()) = user_id )
+  with check ( (select auth.uid()) = user_id );
+
+create policy "delete own profile" on public.profiles
+  for delete to authenticated
+  using ( (select auth.uid()) = user_id );</code></pre>
+<p>The <code>with check</code> on the update stops a user from reassigning <code>user_id</code> to someone else. Add an index on <code>user_id</code> so queries do not turn into sequential scans.</p>
+<h2>Step 5: five common mistakes</h2>
+<ul>
+<li><strong><code>using (true)</code> on private data.</strong> It lets anyone through. Use it only for data that is meant to be public, such as a catalog.</li>
+<li><strong>Views that skip RLS.</strong> In Postgres, views are usually created with the <code>postgres</code> user and bypass RLS. In Postgres 15 and above, create them with <code>with (security_invoker = true)</code>.</li>
+<li><strong><code>security definer</code> functions.</strong> RLS does not apply to functions, so grant execute only to the roles that need it, and review every <code>security definer</code> function. Supabase's example keeps them in a private schema with <code>set search_path = ''</code>.</li>
+<li><strong>Policies based on <code>user_metadata</code>.</strong> Authenticated users can modify that information. For roles and permissions, use <code>app_metadata</code>.</li>
+<li><strong>The <code>service_role</code> or <code>sb_secret_</code> key in the frontend.</strong> It bypasses RLS. If it was ever in your repo, rotate it in Supabase.</li>
+</ul>
+<h2>Step 6: verify it with tests</h2>
+<p>Supabase suggests a <code>.sql</code> file under <code>supabase/tests/</code> that asserts allow and deny for select, insert, update and delete, for <code>anon</code> and <code>authenticated</code> (pgTAP), and running it with <code>supabase test db</code>. Until the test passes, you do not know whether the policy does what you intended.</p>
+<h2>If you'd rather ask Lovable to do it</h2>
+<p>You can write something like this in the project chat: "Enable Row Level Security on every table in public, remove the anon permissions that are not needed, and create separate select, insert, update and delete policies filtered by auth.uid() = user_id. Do not use using (true) on tables with user data." Then run the checks again and repeat the test from Step 3.</p>
+<h2>Check it for free on your repo</h2>
+<p>The <a href="@BASE@/en/lovable-security-audit/?ref=blog-supabase-rls-lovable">LaunchLatam free scan</a> reads the SQL migrations of any public GitHub repo from the browser and flags tables created without RLS, <code>using (true)</code> policies and <code>service_role</code> keys in the code. It is an automated check, not an audit; it creates no account and does not store the code. There is also a <a href="@BASE@/en/check-supabase-rls/">page dedicated to the RLS check</a>. For the full list of controls, see the <a href="@BASE@/blog/checklist-seguridad-apps-vibe-coding/">security checklist for AI-built apps</a> (in Spanish).</p>
+<h2>Sources</h2>
+<p>Checked on December 10, 2026.</p>
+<ul>
+<li><a href="https://supabase.com/docs/guides/database/postgres/row-level-security" rel="noopener">Supabase: Row Level Security</a></li>
+<li><a href="https://supabase.com/docs/guides/database/tables" rel="noopener">Supabase: Tables and Data</a></li>
+<li><a href="https://supabase.com/docs/guides/api/securing-your-api" rel="noopener">Supabase: Securing your API</a></li>
+<li><a href="https://docs.lovable.dev/features/security" rel="noopener">Lovable: Security overview</a></li>
+<li><a href="https://nvd.nist.gov/vuln/detail/CVE-2025-48757" rel="noopener">NVD: CVE-2025-48757</a></li>
+<li><a href="https://mattpalmer.io/posts/2025/05/statement-on-CVE-2025-48757/" rel="noopener">Matt Palmer: statement on CVE-2025-48757</a></li>
+</ul>
+"""
+POST_FAQ["is-lovable-app-secure"] = [
+ ("Is an app built with Lovable secure?", "It can be, but not by default. The best-documented risk is misconfigured Row Level Security in Supabase: CVE-2025-48757 describes Lovable apps whose tables could be read or written by unauthenticated attackers, and Matt Palmer found 170 of 1,645 projects affected. Check RLS on every table, make sure the service_role key is not in the frontend or the repo, and confirm your webhooks validate the signature."),
+ ("Does Lovable check security before publishing?", "Partly. According to its documentation, when you open the publish dialog Lovable runs automatic checks in the background, including database security (for example, a table without row-level security or a rule that lets everyone in) and vulnerable dependencies. Lovable also states that its checks cannot guarantee that an app is secure or replace a full security review, so they do not replace reviewing your policies, keys and webhooks."),
+ ("How can you tell in 10 minutes if a Supabase database is open?", "Click Run checks in Lovable's Security view, look in the Supabase Security Advisor for the lints 0013_rls_disabled_in_public and 0008_rls_enabled_no_policy, query pg_policies for policies with qual or with_check = 'true', search your app's JavaScript for service_role and sb_secret_, and test that your webhook responds 401 without x-signature."),
+]
+POST_FAQ["supabase-rls-lovable"] = [
+ ("How can you tell if a Lovable app has an open database?", "Run this in the Supabase SQL Editor: select tablename, rowsecurity from pg_tables where schemaname = 'public'. Every table with rowsecurity = false is open to any role with a grant on it, including anyone who has the anon key, which is public. You can also test with curl, using the anon key against a private table."),
+ ("Does Supabase enable RLS automatically?", "According to Supabase's documentation, the Table Editor enables row level security for you when you create a table in the Dashboard, and when you create a table with SQL you have to enable it yourself with alter table ... enable row level security. Its guide to securing the API says the same for tables created in the SQL Editor or through another tool."),
+ ("Is enabling RLS enough?", "No. With RLS enabled and no policies, nobody gets access through the public key; then you need one policy per operation filtered by auth.uid(), you should revoke the anon permissions you do not use, and you should avoid using (true) on private data."),
+]
+POST_HOWTO["supabase-rls-lovable"] = {
+  "name": "Enable RLS in Supabase for a Lovable app",
+  "description": "Check whether tables are exposed, enable Row Level Security and leave policies filtered by auth.uid().",
+  "steps": [
+    ("Look at Lovable's security checks", "Run the checks in the project's Security view to see tables without RLS or open policies."),
+    ("List tables without RLS with SQL", "In the SQL Editor, query pg_tables for the public schema and note the tables with rowsecurity = false."),
+    ("Test from the outside", "With the anon key, which is public, try to read a private table to confirm the exposure."),
+    ("Enable RLS and tighten permissions", "Run alter table ... enable row level security and create one policy per operation filtered by auth.uid()."),
+    ("Avoid the common mistakes and verify with tests", "Remove using (true) on private data and verify that one user cannot see another user's rows."),
+  ],
+}
+
 # Portuguese citable answers for Spanish-only articles (PT blog lists them as ES).
 POST_FAQ_PT = {
 "service-role-expuesta-supabase": [

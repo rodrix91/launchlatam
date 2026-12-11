@@ -364,6 +364,8 @@ def scan_block(lang, c, standalone=False, embed=None, sample=None):
 # Blog posts. lang: es|pt|en. tkey groups translations of the same article (drives hreflang).
 # To add a PT/EN article: append a dict here and its HTML body to POST_BODIES in content.py (key = slug).
 POSTS = [
+ dict(lang="en", slug="is-lovable-app-secure", tkey="lovable-safe", date="2026-12-10", cta="/en/lovable-security-audit/", title="Is your Lovable app secure? What the 2025–2026 research shows and how to check in 10 minutes", desc="What CVE-2025-48757 and the 2025–2026 studies say about Lovable app security, the 3 typical risks (RLS, leaked keys, unsigned webhooks) and a 10-minute check with SQL."),
+ dict(lang="en", slug="supabase-rls-lovable", tkey="rls-lovable", date="2026-12-10", cta="/en/lovable-security-audit/", title="Supabase RLS for Lovable apps: how to tell if your database is open and close it step by step", desc="How to check whether your Lovable app's Supabase tables are exposed, enable Row Level Security with correct policies and avoid the most common mistakes, with sources."),
  dict(lang="es", slug="app-lovable-es-segura", tkey="lovable-safe", date="2026-11-30", title="¿Tu app de Lovable es segura? Lo que muestran los estudios de 2025–2026 y cómo comprobarlo gratis", desc="Qué dicen el CVE-2025-48757 y los estudios de 2025–2026 sobre la seguridad de apps hechas con Lovable, los 3 riesgos típicos y cómo revisar tu app en 10 minutos."),
  dict(lang="pt", slug="app-feito-com-ia-e-seguro", tkey="ai-app-safe", date="2026-11-23", title="App feito com IA é seguro? 10 verificações antes de lançar no Brasil", desc="As 10 verificações antes de lançar um app feito com IA no Brasil: RLS do Supabase, chaves expostas, webhooks do Mercado Pago, rate limit, CORS, LGPD e backups."),
  dict(lang="es", slug="webhooks-mercado-pago-supabase", tkey="mp-webhooks", date="2026-11-15", title="Webhooks de Mercado Pago con Supabase Edge Functions: verificar la firma y evitar pagos falsos", desc="Cómo verificar la firma x-signature de los webhooks de Mercado Pago en una Edge Function de Supabase, consultar el pago en la API y evitar que un aviso falso active un plan."),
@@ -605,6 +607,9 @@ for p in POSTS:
         assert len(cut) >= 2, p["slug"]
         body = body[:cut[1]] + f'<p class="scan-note"><a href="{ref_url(bt["scan"], ref)}">{emb["note"]} →</a></p>\n' + body[cut[1]:]
         endbox = scan_block(lang, C[lang], embed=dict(emb, ref=ref))
+    elif p.get("cta"):  # EN posts (2026-12-10): CTA to the audit landing with ref=blog-<slug>, no price button
+        endbox = (f'<div class="report"><h3>{bt["ch"]}</h3><p>{bt["cp"]}</p><div class="ctas"><a class="btn a" href="{ref_url(p["cta"], "blog-" + p["slug"])}">{bt["cb"]}</a></div>'
+                  f'<p class="muted">Automated check, not an audit. It runs in your browser, needs no account and changes nothing in your app.</p></div>')
     else:
         endbox = None
     inner = f'<nav aria-label="Breadcrumb" class="mono"><a href="{BASE}{LOCALES[lang][1]}">{bt["home"]}</a> / <a href="{BASE}{BLOG_ROOT[lang]}">Blog</a> · {fdate(p["date"], lang)}</nav><h1 style="font-size:clamp(2rem,4.5vw,3.4rem)">{p["title"]}</h1>' + body + faq_html + (endbox or f'<div class="report"><h3>{bt["ch"]}</h3><p>{bt["cp"]}</p><div class="ctas"><a class="btn a" href="{BASE}{bt["scan"]}">{bt["cb"]}</a><a class="btn s" style="color:var(--sal);border-color:var(--sal)" href="{W["fix"]}" rel="noopener">Fix Pack $29</a></div></div>')
@@ -719,7 +724,7 @@ llms = f"""# LaunchLatam
 """ + "".join(f"- **{q}** {a}\n" for q,a in C["es"]["faq"]) + """
 ## Perguntas frequentes (pt)
 """ + "".join(f"- **{q}** {a}\n" for q,a in C["pt"]["faq"]) + f"""
-## Answers from our articles (es/pt)
+## Answers from our articles (es/pt/en)
 """ + "".join(f"- **{q}** {a} Source: {BASE}{post_path(p)}\n" for p in POSTS for q,a in POST_FAQ.get(p["slug"], [])) + """
 ## Respostas citáveis em português (artigos em espanhol)
 """ + "".join(f"- **{q}** {a} Source: {BASE}{post_path(next(p for p in POSTS if p['slug']==slug))}\n" for slug, faqs in POST_FAQ_PT.items() for q,a in faqs) + f"""
