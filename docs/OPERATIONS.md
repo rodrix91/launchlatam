@@ -16,7 +16,7 @@ Order lifecycle: `new` (intake received) → `contacted` (we asked for read acce
 first contact within 24 business hours; Fix Pack delivered in 72 business hours.
 
 ## Forms are live (since 2026-11-30)
-- Privacy update published 2026-11-30 (`CONSENT_VERSION=privacidad-2026-11-30`). Flags ON in `api/wrangler.toml`
+- Privacy update published 2026-11-30 (`CONSENT_VERSION=privacidad-2026-12-10`). Flags ON in `api/wrangler.toml`
   (`FEATURE_ORDER_INTAKE`, `FEATURE_LEADS`, `STORE_CUSTOMER_DATA`) and in `build.py` (`FEATURE_*`).
 - Kill switch: set the API flags to "0" and `/workspace/quiposa/tools/wr.sh deploy` (forms then answer 503 and the pages
   keep the email fallback); rebuild the site with `FEATURE_LEADS=0 FEATURE_ORDER_INTAKE=0` to stop loading forms.js.

@@ -24,7 +24,7 @@ STORE_CUSTOMER_DATA = "1"
 # Optional Cloudflare Turnstile (free). Site key is public; the secret goes in `wrangler secret put TURNSTILE_SECRET`.
 TURNSTILE_SITEKEY = ""
 # Version of the privacy text the consent checkbox refers to (stored with each lead/order).
-CONSENT_VERSION = "privacidad-2026-11-30"
+CONSENT_VERSION = "privacidad-2026-12-10"
 
 [[d1_databases]]
 binding = "DB"
