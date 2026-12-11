@@ -84,20 +84,64 @@ async function gcGet(env, path, params) {
   }
   throw new Error("gc " + st);
 }
+// Traffic exclusions for the dashboard (2026-12-10, QA Inti). GoatCounter's /stats/total is gross: it also counts
+// events and includes paths of another project served under the same site (/rodrix-agent-kits*) and old QA/diagnostic
+// paths. We page /stats/hits (which separates pageviews from events) and subtract those paths, so "visits" = pageviews
+// of LaunchLatam only. GoatCounter's stats API does not expose the user agent, so headless/Playwright/Lighthouse runs
+// on real LaunchLatam paths cannot be told apart here; the scoreboard (ops) keeps the documented per-day QA exclusions.
+export const EXCLUDED_PATH_PREFIXES = ["/rodrix-agent-kits"];          // another project on the same GoatCounter site
+export const QA_PATHS = ["/inti-diag-test", "/launchlatam", "/launchlatam/pt", "/launchlatam/escaneo"]; // QA/diagnostic (ops/tools/gc_kpis.py TEST_EXCLUSIONS, 2026-11-16)
+const normPath = (p, isEvent) => {
+  let s = String(p || "").trim();
+  if (isEvent) return s.replace(/^\//, "");
+  if (s !== "/" ) s = s.replace(/\/+$/, "");
+  return s || "/";
+};
+export function excludedReason(path, isEvent) {
+  if (isEvent) return null;
+  const p = normPath(path, false);
+  if (EXCLUDED_PATH_PREFIXES.some(x => p === x || p.startsWith(x + "/"))) return "rodrix-agent-kits";
+  if (QA_PATHS.includes(p)) return "qa";
+  return null;
+}
+async function gcHitsAll(env, start, end) {
+  const hits = []; const seen = new Set();
+  for (let i = 0; i < 20; i++) {
+    const params = { start, end, limit: "100" };
+    if (seen.size) params.exclude_paths = [...seen].sort().join(","); // one comma-separated list (repeated params keep only the first)
+    const d = await gcGet(env, "/stats/hits", params);
+    const batch = (d.hits || []).filter(h => !seen.has(String(h.path_id)));
+    hits.push(...batch); for (const h of batch) seen.add(String(h.path_id));
+    if (!d.more || !batch.length) break;
+  }
+  return hits;
+}
+export function summarizeHits(hits) {
+  const out = { visits: 0, events: 0, excluded: { "rodrix-agent-kits": 0, qa: 0 }, pages: [], event_counts: [] };
+  for (const h of hits || []) {
+    const n = Number(h.count) || 0;
+    if (h.event) { out.events += n; out.event_counts.push({ name: normPath(h.path, true), count: n }); continue; }
+    const why = excludedReason(h.path, false);
+    if (why) { out.excluded[why] += n; continue; }
+    out.visits += n; out.pages.push({ path: h.path, count: n });
+  }
+  out.pages.sort((a, b) => b.count - a.count); out.pages = out.pages.slice(0, 15);
+  out.event_counts.sort((a, b) => b.count - a.count);
+  return out;
+}
 async function traffic(env, days) {
   if (!env.GC_TOKEN) return { connected: false, note: "sin datos aún: GoatCounter no conectado (falta el secreto GC_TOKEN)" };
   const end = new Date(); const start = new Date(end - days * 864e5); const prev = new Date(start - days * 864e5);
   const iso = d => d.toISOString().slice(0, 19) + "Z";
   try {
-    const cur = await gcGet(env, "/stats/total", { start: iso(start), end: iso(end) });   // sequential: GoatCounter rate limit
-    const old = await gcGet(env, "/stats/total", { start: iso(prev), end: iso(start) }).catch(() => ({}));
+    const cur = summarizeHits(await gcHitsAll(env, iso(start), iso(end)));   // sequential: GoatCounter rate limit
+    const old = await gcHitsAll(env, iso(prev), iso(start)).then(summarizeHits).catch(() => null);
     const refs = await gcGet(env, "/stats/toprefs", { start: iso(start), end: iso(end), limit: "10" }).catch(() => ({}));
-    const hits = await gcGet(env, "/stats/hits", { start: iso(start), end: iso(end), limit: "50" }).catch(() => ({}));
-    const evs = (hits.hits || []).filter(h => h.event).map(h => ({ name: h.path, count: h.count }));
-    const pages = (hits.hits || []).filter(h => !h.event).slice(0, 15).map(h => ({ path: h.path, count: h.count }));
-    return { connected: true, source: "GoatCounter API en vivo (bruto: incluye visitas de QA; el scoreboard las excluye)",
-      days, visits: cur.total ?? null, visits_prev: old.total ?? null, events: cur.total_events ?? null,
-      refs: (refs.stats || []).map(s => ({ name: s.name || "(directo)", count: s.count })), pages, event_counts: evs };
+    const ex = cur.excluded;
+    return { connected: true, source: `GoatCounter API en vivo · visitas = páginas vistas de LaunchLatam; excluidas ${ex["rodrix-agent-kits"]} de /rodrix-agent-kits* y ${ex.qa} de QA/diagnóstico (el navegador headless no se distingue en la API)`,
+      days, visits: cur.visits, visits_prev: old ? old.visits : null, events: cur.events,
+      excluded: { rodrix_agent_kits: ex["rodrix-agent-kits"], qa: ex.qa, total: ex["rodrix-agent-kits"] + ex.qa },
+      refs: (refs.stats || []).map(s => ({ name: s.name || "(directo)", count: s.count })), pages: cur.pages, event_counts: cur.event_counts };
   } catch (e) { return { connected: true, error: "GoatCounter no respondió (" + String(e.message || e).slice(0, 40) + ")" }; }
 }
 
@@ -201,12 +245,12 @@ export async function dashboard(env, url) {
   const errors = [];
   const all = async (sql, ...a) => { try { const st = db.prepare(sql); return (await (a.length ? st.bind(...a) : st).all()).results || []; } catch (e) { errors.push(sql.slice(0, 40) + ": " + String(e.message || e).slice(0, 120)); return []; } };
   const [leads, leadStatus, orders, orderStatus, revenue, events, healthLast, uptime, kpis, counts, health24] = await Promise.all([
-    all("SELECT id,email,target,score,lead_score,stack,intent,recommended_plan,lang,ref,status,created_at FROM leads WHERE is_test=0 AND created_at>=?1 ORDER BY COALESCE(lead_score,0) DESC, created_at DESC LIMIT 100", since),
-    all("SELECT status, COUNT(*) AS n FROM leads WHERE is_test=0 GROUP BY status"),
+    all("SELECT id,email,target,score,lead_score,stack,intent,recommended_plan,lang,ref,status,created_at FROM leads WHERE is_test=0 AND lower(email) NOT LIKE 'qa+%' AND created_at>=?1 ORDER BY COALESCE(lead_score,0) DESC, created_at DESC LIMIT 100", since),
+    all("SELECT status, COUNT(*) AS n FROM leads WHERE is_test=0 AND lower(email) NOT LIKE 'qa+%' GROUP BY status"),
     all("SELECT o.id,o.plan,o.status,o.lang,o.created_at,o.whop_order_id,s.price_usd FROM orders o LEFT JOIN services s ON s.id=o.plan WHERE o.is_test=0 AND o.created_at>=?1 ORDER BY o.created_at DESC LIMIT 50", since),
     all("SELECT status, COUNT(*) AS n FROM orders WHERE is_test=0 GROUP BY status"),
     all("SELECT o.plan, COUNT(*) AS n, SUM(s.price_usd) AS usd FROM orders o JOIN services s ON s.id=o.plan WHERE o.is_test=0 AND o.status NOT IN ('refunded','cancelled') AND o.created_at>=?1 GROUP BY o.plan", since),
-    all("SELECT id,type,entity_id,detail,created_at FROM events ORDER BY id DESC LIMIT 100"),
+    all("SELECT id,type,entity_id,detail,created_at FROM events WHERE NOT ((type='lead.created' AND (detail LIKE '%,test%' OR entity_id IN (SELECT id FROM leads WHERE is_test=1 OR lower(email) LIKE 'qa+%'))) OR (type='order.created' AND (detail LIKE '%test%' OR entity_id IN (SELECT id FROM orders WHERE is_test=1)))) ORDER BY id DESC LIMIT 100"),
     all("SELECT name,url,status,ms,ok,created_at FROM health_checks WHERE run_id=(SELECT run_id FROM health_checks ORDER BY id DESC LIMIT 1) ORDER BY name"),
     all("SELECT name, ROUND(100.0*SUM(ok)/COUNT(*),1) AS pct, COUNT(*) AS n FROM health_checks WHERE created_at>=?1 GROUP BY name ORDER BY name", iso(new Date(Date.now() - 7 * 864e5))),
     all("SELECT k.day,k.kpi,k.value_7d,k.goal_7d,k.total,k.source FROM kpi_snapshots k ORDER BY k.day DESC, k.kpi LIMIT 400"),
@@ -257,10 +301,10 @@ const csvCell = v => { const s = v == null ? "" : String(v); return /[",\n\r]/.t
 export async function exportCsv(env, url) {
   const kind = url.searchParams.get("kind") || "leads";
   const q = {
-    leads: "SELECT id,created_at,email,target,score,lead_score,stack,intent,recommended_plan,ref,lang,status FROM leads WHERE is_test=0 ORDER BY created_at DESC",
+    leads: "SELECT id,created_at,email,target,score,lead_score,stack,intent,recommended_plan,ref,lang,status FROM leads WHERE is_test=0 AND lower(email) NOT LIKE 'qa+%' ORDER BY created_at DESC",
     orders: "SELECT id,created_at,plan,status,lang,whop_order_id,target FROM orders WHERE is_test=0 ORDER BY created_at DESC",
     health: "SELECT created_at,run_id,name,status,ms,ok FROM health_checks ORDER BY id DESC LIMIT 5000",
-    events: "SELECT id,created_at,type,entity_id,detail FROM events ORDER BY id DESC LIMIT 5000",
+    events: "SELECT id,created_at,type,entity_id,detail FROM events WHERE NOT ((type='lead.created' AND (detail LIKE '%,test%' OR entity_id IN (SELECT id FROM leads WHERE is_test=1 OR lower(email) LIKE 'qa+%'))) OR (type='order.created' AND (detail LIKE '%test%' OR entity_id IN (SELECT id FROM orders WHERE is_test=1)))) ORDER BY id DESC LIMIT 5000",
     kpis: "SELECT day,kpi,value_7d,goal_7d,total,source FROM kpi_snapshots ORDER BY day DESC, kpi",
   }[kind];
   if (!q) return null;
