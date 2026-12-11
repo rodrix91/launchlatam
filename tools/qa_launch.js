@@ -104,7 +104,7 @@ const results = []; const ok = (lang, name, pass, info = '') => { results.push({
     await pg.screenshot({ path: '/workspace/qa-shots/launch-live-en-real-rate_limited.png' }); await ctx.close();
   }
   // legal pages
-  const LEGAL = [['es', '/terminos/', '16 de noviembre de 2026'], ['es', '/privacidad/', '30 de noviembre de 2026'], ['pt', '/pt/termos/', '16 de novembro de 2026'], ['pt', '/pt/privacidade/', '30 de novembro de 2026'], ['en', '/en/terms/', 'November 16, 2026'], ['en', '/en/privacy/', 'November 30, 2026']];
+  const LEGAL = [['es', '/terminos/', '16 de noviembre de 2026'], ['es', '/privacidad/', '10 de diciembre de 2026'], ['pt', '/pt/termos/', '16 de novembro de 2026'], ['pt', '/pt/privacidade/', '10 de dezembro de 2026'], ['en', '/en/terms/', 'November 16, 2026'], ['en', '/en/privacy/', 'December 10, 2026']];
   for (const [lang, p, d] of LEGAL) {
     const ctx = await b.newContext(); const pg = await ctx.newPage(); const errs = [];
     pg.on('pageerror', e => errs.push(e.message)); pg.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });

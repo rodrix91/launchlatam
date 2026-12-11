@@ -34,7 +34,7 @@ Privacy: observability/logs are **off**; the `events` table stores only types an
 data is covered by the privacy policy published 2026-11-30 (Cloudflare D1 listed as provider). Flags stay as kill switches.
 
 ## Schema
-`migrations/0001_init.sql` (services, orders, leads, events), `0005_growth_engine.sql` (lead_score/stack/intent, health_checks, kpi_snapshots) and `0002_services_seed.sql` (current catalog; `tests/test_api_catalog.py` fails if it drifts from `build.py`).
+`migrations/0001_init.sql` (services, orders, leads, events), `0005_growth_engine.sql` (lead_score/stack/intent, health_checks, kpi_snapshots), `0006_lead_recommended_plan.sql` (nullable `leads.recommended_plan`, written only from the `PLAN_IDS` allow-list: fix, l149, l299, l499, m29, m79; anything else is NULL) and `0002_services_seed.sql` (current catalog; `tests/test_api_catalog.py` fails if it drifts from `build.py`).
 Order statuses: `new → contacted → access_granted → in_progress → delivered → closed` (+ `refunded`, `cancelled`).
 
 ## Develop / test

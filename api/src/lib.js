@@ -17,7 +17,7 @@
 // Privacy: no request logging (observability off), IPs are only used as rate-limit keys inside
 // Cloudflare's Rate Limiting counters and are never written to D1. The events table holds ids only.
 
-import { leadScore, inferStack, STACKS, INTENTS, runHealth, dashboard, exportCsv, upsertKpis } from "./engine.js";
+import { leadScore, inferStack, STACKS, INTENTS, PLAN_IDS, runHealth, dashboard, exportCsv, upsertKpis } from "./engine.js";
 import { DASH_HTML, DASH_JS } from "./dashboard.js";
 export { runHealth };
 export const VERSION = "1.1.0";
@@ -196,10 +196,12 @@ async function publicPost(request, env, okOrigin, kind) {
     const ref = cleanRef(b.ref) || "scan";
     const stack = STACKS.includes(b.stack) ? b.stack : inferStack(target);
     const intent = INTENTS.includes(b.intent) ? b.intent : "";
+    // Quiz plan: exact match against the fixed allow-list, otherwise NULL (never free text).
+    const recommended = typeof b.recommended_plan === "string" && PLAN_IDS.includes(b.recommended_plan) ? b.recommended_plan : null;
     const ls = leadScore({ scan: score, stack, intent, ref, target });
     const id = newId("lead"); const t = now();
-    await guard(() => db.prepare("INSERT INTO leads (id,email,target,score,lang,ref,status,consent_version,is_test,created_at,updated_at,lead_score,stack,intent) VALUES (?1,?2,?3,?4,?5,?6,'new',?7,?8,?9,?9,?10,?11,?12)")
-      .bind(id, email, target, score, lang, ref, cv, isTest, t, ls, stack, intent).run());
+    await guard(() => db.prepare("INSERT INTO leads (id,email,target,score,lang,ref,status,consent_version,is_test,created_at,updated_at,lead_score,stack,intent,recommended_plan) VALUES (?1,?2,?3,?4,?5,?6,'new',?7,?8,?9,?9,?10,?11,?12,?13)")
+      .bind(id, email, target, score, lang, ref, cv, isTest, t, ls, stack, intent, recommended).run());
     await logEvent(db, "lead.created", id, "score:" + ls + (isTest ? ",test" : ""));
     return { ok: true, id };
   }

@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
-import { leadScore, inferStack, runHealth, HEALTH_TARGETS } from "../src/engine.js";
+import { leadScore, inferStack, runHealth, HEALTH_TARGETS, PLAN_IDS } from "../src/engine.js";
 import { makeDB } from "./d1shim.mjs";
 
 const SITE = "https://launchlatam.pages.dev", BASE = "https://api.example.workers.dev", TOKEN = "k".repeat(48);
@@ -81,4 +81,19 @@ test("KPI upsert, CSV export (formula-safe) and health cron", async () => {
   r = await worker.fetch(req("/admin/dashboard", { origin: null, auth: TOKEN }), e); const d = await r.json();
   assert.ok(d.health.last.length > 0); assert.ok(d.actions.some(a => a.includes("home-es")));
   assert.equal(d.kpis.latest.visitas.value_7d, 11);
+});
+
+test("POST /lead recommended_plan: valid id stored, invalid -> NULL, empty/absent -> NULL (allow-list only)", async () => {
+  const e = env();
+  const post = async (extra, mail) => { const r = await worker.fetch(req("/lead", { method: "POST", body: { email: mail + "@example.com", consent: true, ref: "plan-es", intent: "launch", ...extra } }), e); assert.equal(r.status, 201); return e.DB.raw.prepare("SELECT recommended_plan AS p FROM leads WHERE email=?").get(mail + "@example.com").p; };
+  for (const id of PLAN_IDS) assert.equal(await post({ recommended_plan: id }, "ok-" + id), id);
+  assert.deepEqual(PLAN_IDS, ["fix", "l149", "l299", "l499", "m29", "m79"]);
+  assert.equal(await post({ recommended_plan: "enterprise" }, "bad1"), null);
+  assert.equal(await post({ recommended_plan: "<script>alert(1)</script>" }, "bad2"), null);
+  assert.equal(await post({ recommended_plan: "FIX" }, "bad3"), null);
+  assert.equal(await post({ recommended_plan: "fix; DROP TABLE leads" }, "bad4"), null);
+  assert.equal(await post({ recommended_plan: 149 }, "bad5"), null);
+  assert.equal(await post({ recommended_plan: "" }, "empty"), null);
+  assert.equal(await post({ recommended_plan: null }, "nul"), null);
+  assert.equal(await post({}, "absent"), null);
 });

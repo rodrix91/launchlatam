@@ -51,7 +51,7 @@ const results = []; const ok = (lang, name, pass, info = '') => { results.push(p
       await pg.fill('#pl-email', MODE === 'live' ? 'qa+growth@example.com' : 'qa@example.com'); await pg.check('#plan-lead input[name=consent]'); await pg.click('#plan-lead button[type=submit]');
       await pg.waitForFunction(() => document.querySelector('.lead-st').textContent.length > 0, null, { timeout: 15000 });
       const st = await pg.locator('.lead-st').innerText();
-      if (MODE === 'local') ok(lang, 'lead POST body (intent/stack/ref/consent/honeypot)', posts.length === 1 && posts[0].intent === 'launch' && posts[0].stack === 'lovable' && posts[0].ref === 'plan-' + lang && posts[0].consent === true && posts[0].website === '', JSON.stringify(posts[0]));
+      if (MODE === 'local') ok(lang, 'lead POST body (intent/stack/recommended_plan/ref/consent/honeypot)', posts.length === 1 && posts[0].intent === 'launch' && posts[0].stack === 'lovable' && posts[0].ref === 'plan-' + lang && posts[0].recommended_plan === 'l299' && posts[0].consent === true && posts[0].website === '', JSON.stringify(posts[0]));
       else { ok(lang, 'LIVE lead stored (201, id)', posts[0] && posts[0].ok && /^lead_/.test(posts[0].id), JSON.stringify(posts[0])); console.log('LIVE_TEST_LEAD_ID=' + (posts[0] && posts[0].id)); }
       ok(lang, 'success message', /24/.test(st), st);
     }

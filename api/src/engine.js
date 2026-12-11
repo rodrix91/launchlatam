@@ -22,6 +22,8 @@ const HEALTH_KEEP_DAYS = 30;
 // ---------- lead scoring (0-100, deterministic, documented in api/README.md) ----------
 export const STACKS = ["lovable", "bolt", "supabase", "cursor", "replit", "v0", "other"];
 export const INTENTS = ["launch", "fix", "maintenance", "unsure"];
+// Plans the /planes/ quiz can recommend. Same stable ids as services.id and the quiz keys (site/assets/plan.js). Allow-list for leads.recommended_plan.
+export const PLAN_IDS = ["fix", "l149", "l299", "l499", "m29", "m79"];
 export function inferStack(target) {
   const t = String(target || "").toLowerCase();
   if (/lovable\.(app|dev)|lovableproject\.com/.test(t)) return "lovable";
@@ -199,7 +201,7 @@ export async function dashboard(env, url) {
   const errors = [];
   const all = async (sql, ...a) => { try { const st = db.prepare(sql); return (await (a.length ? st.bind(...a) : st).all()).results || []; } catch (e) { errors.push(sql.slice(0, 40) + ": " + String(e.message || e).slice(0, 120)); return []; } };
   const [leads, leadStatus, orders, orderStatus, revenue, events, healthLast, uptime, kpis, counts, health24] = await Promise.all([
-    all("SELECT id,email,target,score,lead_score,stack,intent,lang,ref,status,created_at FROM leads WHERE is_test=0 AND created_at>=?1 ORDER BY COALESCE(lead_score,0) DESC, created_at DESC LIMIT 100", since),
+    all("SELECT id,email,target,score,lead_score,stack,intent,recommended_plan,lang,ref,status,created_at FROM leads WHERE is_test=0 AND created_at>=?1 ORDER BY COALESCE(lead_score,0) DESC, created_at DESC LIMIT 100", since),
     all("SELECT status, COUNT(*) AS n FROM leads WHERE is_test=0 GROUP BY status"),
     all("SELECT o.id,o.plan,o.status,o.lang,o.created_at,o.whop_order_id,s.price_usd FROM orders o LEFT JOIN services s ON s.id=o.plan WHERE o.is_test=0 AND o.created_at>=?1 ORDER BY o.created_at DESC LIMIT 50", since),
     all("SELECT status, COUNT(*) AS n FROM orders WHERE is_test=0 GROUP BY status"),
@@ -255,7 +257,7 @@ const csvCell = v => { const s = v == null ? "" : String(v); return /[",\n\r]/.t
 export async function exportCsv(env, url) {
   const kind = url.searchParams.get("kind") || "leads";
   const q = {
-    leads: "SELECT id,created_at,email,target,score,lead_score,stack,intent,ref,lang,status FROM leads WHERE is_test=0 ORDER BY created_at DESC",
+    leads: "SELECT id,created_at,email,target,score,lead_score,stack,intent,recommended_plan,ref,lang,status FROM leads WHERE is_test=0 ORDER BY created_at DESC",
     orders: "SELECT id,created_at,plan,status,lang,whop_order_id,target FROM orders WHERE is_test=0 ORDER BY created_at DESC",
     health: "SELECT created_at,run_id,name,status,ms,ok FROM health_checks ORDER BY id DESC LIMIT 5000",
     events: "SELECT id,created_at,type,entity_id,detail FROM events ORDER BY id DESC LIMIT 5000",
