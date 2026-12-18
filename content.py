@@ -693,6 +693,225 @@ POST_HOWTO["supabase-rls-lovable"] = {
   ],
 }
 
+# EN version of the Mercado Pago webhooks guide (2026-12-17, approved by Rodrigo t87u). Source: quiposa/content/hashnode-03-mercadopago-webhooks-supabase.md
+POST_BODIES["mercado-pago-webhooks-supabase"] = """
+<div class="report" style="margin:1.5rem 0"><p><strong>Short answer:</strong> a Mercado Pago webhook is only a notification. Before your app unlocks a paid plan, recompute the HMAC-SHA256 of the signed manifest with your application's secret, compare it to the <code>v1</code> value in the <code>x-signature</code> header in constant time, answer <code>401</code> if it does not match, and then fetch the payment from the Mercado Pago API and check that it is <code>approved</code>.</p></div>
+<p>If an AI builder (Lovable, Bolt, Cursor, v0) generated your payment flow, check this step first. A webhook endpoint that skips it can be called by anyone who knows or guesses its URL, with a body that says "payment approved".</p>
+<h2>What Mercado Pago sends</h2>
+<p>Mercado Pago sends the notification as an HTTP <code>POST</code> with a JSON body. The <code>data.id</code> of the resource travels in the query string of the URL (for example <code>?data.id=123456&amp;type=payment</code>), and the headers include <code>x-signature</code> and <code>x-request-id</code>. The signature header looks like this (example from Mercado Pago's documentation):</p>
+<pre><code>x-signature: ts=1742505638683,v1=ced36ab6d33566bb1e16c125819b8d840d6b8ef136b0b9127c76064466f5229b
+</code></pre>
+<ul>
+<li><code>ts</code> is the timestamp of the notification.</li>
+<li><code>v1</code> is the HMAC signature, in hexadecimal.</li>
+</ul>
+<p>The secret used to sign comes from your application in <strong>Tus integraciones</strong> (Your integrations): open the application, go to <strong>Webhooks → Configurar notificaciones</strong>, and reveal the generated secret key. Mercado Pago's documentation says this key does not expire, and that you can reset it from the same screen. Two limits from the same page: the secret-signature validation applies to notifications configured through <em>Tus integraciones</em>, and <strong>QR code notifications cannot be validated with the secret key</strong>, so do not run this check on them.</p>
+<h2>What the signature covers</h2>
+<p>Mercado Pago's current documentation page for webhooks shows how to validate with its official SDKs (<code>WebhookSignatureValidator</code>) and no longer prints the manual recipe. The manual recipe is in the source code of the official SDK, <a href="https://github.com/mercadopago/sdk-nodejs/blob/master/src/utils/webhook/index.ts" rel="noopener"><code>mercadopago/sdk-nodejs</code></a>, and that is what the verifier below reproduces:</p>
+<ol>
+<li>Parse <code>x-signature</code> by splitting on <code>,</code> and then on <code>=</code> to extract <code>ts</code> and <code>v1</code>.</li>
+<li>Build the <strong>manifest</strong> string from three values: <code>data.id</code> (query string), <code>x-request-id</code> (header) and <code>ts</code>:</li>
+</ol>
+<p><code>id:[data.id];request-id:[x-request-id];ts:[ts];</code></p>
+<p>A pair whose value is missing is left out. For example, without <code>data.id</code> the manifest is <code>request-id:[x-request-id];ts:[ts];</code>.
+3. Compute <code>HMAC-SHA256(secret, manifest)</code> as a hexadecimal string.
+4. Compare it to <code>v1</code>. The SDK does this comparison in constant time, and so should you.</p>
+<p>Pass <code>data.id</code>, <code>x-request-id</code> and <code>ts</code> exactly as received. The SDK's own documentation warns that framework parsing, normalization or array coercion must not alter them.</p>
+<p>One detail that trips people up: the PHP example in Mercado Pago's documentation reads <code>$_GET['data_id']</code> because PHP turns the dot in a query parameter name into an underscore. In Deno, the parameter is simply <code>data.id</code>.</p>
+<h2>Step 1: create the function and turn off JWT verification for it</h2>
+<p>Supabase Edge Functions are TypeScript functions that run on Deno, and the docs list "webhook receivers" as a use case. Mercado Pago does not send a Supabase JWT, so this one function must not require it. Supabase documents the setting for webhook functions in <code>supabase/config.toml</code>:</p>
+<pre><code class="language-toml">[functions.mp-webhook]
+verify_jwt = false
+</code></pre>
+<p>Supabase's own warning applies: without a JWT check, anyone can invoke the function, so the signature check is the only thing standing between the internet and your database. Never skip it "just for testing" in a deployed function.</p>
+<p>Store your secrets as Supabase secrets and read them with <code>Deno.env.get</code>:</p>
+<pre><code class="language-bash">supabase secrets set MP_WEBHOOK_SECRET=your_webhook_secret
+supabase secrets set MP_ACCESS_TOKEN=your_access_token
+</code></pre>
+<p>The Supabase <code>service_role</code> key and the Mercado Pago access token belong in the function's environment only, never in browser code.</p>
+<h2>Step 2: the verifier</h2>
+<p>Save this as <code>supabase/functions/mp-webhook/verify.ts</code>. It uses only the Web Crypto API that Deno provides, so it has no dependencies.</p>
+<pre><code class="language-ts">const encoder = new TextEncoder();
+
+export function parseSignature(header: string): { ts?: string; v1?: string } {
+  const out: Record&lt;string, string&gt; = {};
+  for (const part of header.split(&quot;,&quot;)) {
+    const i = part.indexOf(&quot;=&quot;);
+    if (i === -1) continue;
+    out[part.slice(0, i).trim().toLowerCase()] = part.slice(i + 1).trim();
+  }
+  return { ts: out.ts, v1: out.v1 };
+}
+
+export function buildManifest(dataId: string | null, requestId: string | null, ts: string): string {
+  let manifest = &quot;&quot;;
+  if (dataId) manifest += `id:${dataId};`;
+  if (requestId) manifest += `request-id:${requestId};`;
+  manifest += `ts:${ts};`;
+  return manifest;
+}
+
+async function hmacSha256(secret: string, message: string): Promise&lt;Uint8Array&gt; {
+  const key = await crypto.subtle.importKey(
+    &quot;raw&quot;,
+    encoder.encode(secret),
+    { name: &quot;HMAC&quot;, hash: &quot;SHA-256&quot; },
+    false,
+    [&quot;sign&quot;],
+  );
+  return new Uint8Array(await crypto.subtle.sign(&quot;HMAC&quot;, key, encoder.encode(message)));
+}
+
+function hexToBytes(hex: string): Uint8Array | null {
+  if (hex.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(hex)) return null;
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i &lt; bytes.length; i++) bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  return bytes;
+}
+
+// Constant-time comparison: always walks the full length of equal-length inputs.
+export function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i &lt; a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+
+export async function isValidMercadoPagoSignature(req: Request, secret: string): Promise&lt;boolean&gt; {
+  const xSignature = req.headers.get(&quot;x-signature&quot;);
+  const xRequestId = req.headers.get(&quot;x-request-id&quot;);
+  const dataId = new URL(req.url).searchParams.get(&quot;data.id&quot;);
+  if (!secret || !xSignature) return false;
+
+  const { ts, v1 } = parseSignature(xSignature);
+  if (!ts || !/^\d+$/.test(ts) || !v1) return false;
+
+  const received = hexToBytes(v1);
+  if (!received) return false;
+
+  const expected = await hmacSha256(secret, buildManifest(dataId, xRequestId, ts));
+  return timingSafeEqual(expected, received);
+}
+</code></pre>
+<p>Notes on the choices:</p>
+<ul>
+<li>It returns <code>false</code> on anything unexpected (missing header, bad <code>ts</code>, non-hex <code>v1</code>, wrong length). A request that cannot be verified is treated as unverified.</li>
+<li><code>v1</code> is decoded from hex and compared as bytes with an XOR loop that does not stop at the first difference. This avoids early-exit string comparison.</li>
+<li>The secret is never logged, and neither is the full <code>x-signature</code>. Mercado Pago's SDK guidance says the same: record a sanitized outcome, not the secret or the complete signature.</li>
+</ul>
+<h2>Step 3: the handler</h2>
+<pre><code class="language-ts">// supabase/functions/mp-webhook/index.ts
+import { withSupabase } from &quot;npm:@supabase/server@^1&quot;;
+import { isValidMercadoPagoSignature } from &quot;./verify.ts&quot;;
+
+export default {
+  fetch: withSupabase({ auth: &quot;none&quot; }, async (req) =&gt; {
+    if (req.method !== &quot;POST&quot;) {
+      return new Response(&quot;method not allowed&quot;, { status: 405 });
+    }
+
+    // 1) Authenticity: signature first, before reading anything else.
+    const secret = Deno.env.get(&quot;MP_WEBHOOK_SECRET&quot;) ?? &quot;&quot;;
+    if (!(await isValidMercadoPagoSignature(req, secret))) {
+      return new Response(&quot;invalid signature&quot;, { status: 401 });
+    }
+
+    // 2) Use the id that was signed (query string), not a value from the body.
+    const paymentId = new URL(req.url).searchParams.get(&quot;data.id&quot;);
+    if (!paymentId) return new Response(&quot;ok&quot;, { status: 200 });
+
+    // 3) Ask Mercado Pago for the current state of the payment.
+    const res = await fetch(`https://api.mercadopago.com/v1/payments/${encodeURIComponent(paymentId)}`, {
+      headers: { Authorization: `Bearer ${Deno.env.get(&quot;MP_ACCESS_TOKEN&quot;)}` },
+    });
+    if (!res.ok) {
+      // Non-2xx makes Mercado Pago retry later.
+      return new Response(&quot;lookup failed&quot;, { status: 500 });
+    }
+    const payment = await res.json();
+
+    if (payment.status === &quot;approved&quot;) {
+      // 4) Compare against YOUR records, then unlock. Idempotent: a payment id
+      //    must activate an order at most once.
+      //    - payment.external_reference must match an order you created
+      //    - payment.transaction_amount and payment.currency_id must match the
+      //      price stored on your server for that order
+      //    - write with the service_role key, from this function only
+    }
+
+    return new Response(&quot;ok&quot;, { status: 200 });
+  }),
+};
+</code></pre>
+<p><code>withSupabase({ auth: "none" })</code> is the pattern from Supabase's own "Handling Stripe Webhooks" example for functions that authenticate the request themselves; the Stripe example is also deployed with <code>verify_jwt = false</code>. If you prefer the plain <code>Deno.serve(handler)</code> form, the verifier works unchanged.</p>
+<h2>What to return, and when</h2>
+<table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Signature missing, malformed or wrong</td>
+<td><code>401</code>, and do nothing else</td>
+</tr>
+<tr>
+<td>Signature valid and processed (or nothing to do)</td>
+<td><code>200</code> (<code>201</code> also counts)</td>
+</tr>
+<tr>
+<td>Signature valid but your lookup or database failed</td>
+<td>A non-2xx, so Mercado Pago retries</td>
+</tr>
+</tbody>
+</table>
+<p>Mercado Pago's documentation says the receiver must return <code>HTTP 200 (OK)</code> or <code>201 (CREATED)</code>, and that the confirmation timeout is <strong>22 seconds</strong>. Without it, Mercado Pago treats the notification as not received and retries <strong>every 15 minutes</strong> until it gets a response; after the third attempt the interval is extended, but deliveries continue. Because of those retries, and because deliveries can repeat or arrive out of order, your handler must be <strong>idempotent</strong>: key your orders by payment id and ignore an id you have already processed.</p>
+<h2>Step 4: don't trust the body, trust the lookup</h2>
+<p>A valid signature proves that the notification came from Mercado Pago. It does not tell you the payment is paid. Mercado Pago's documentation tells you to fetch the resource after you confirm receipt (for <code>payment</code>, <code>GET https://api.mercadopago.com/v1/payments/[ID]</code>), and the payment object has a <code>status</code> field whose possible values include <code>approved</code>. Unlock access only on <code>approved</code>, and only after comparing amount, currency and <code>external_reference</code> with the order stored on your server. Never take the price or the plan from the notification body or from the browser.</p>
+<h2>Step 5: test before going live</h2>
+<ul>
+<li>In <em>Tus integraciones</em>, Mercado Pago lets you configure separate test-mode and production URLs, and simulate a notification from the same screen. Test mode uses test credentials of the production user that owns the application.</li>
+<li>Send the same request again with one character of <code>v1</code> changed: it must return <code>401</code>.</li>
+<li>Send a valid request twice: the order must activate once.</li>
+<li>Rotate the secret from the same screen if it was ever pasted into a chat, a repository or a client bundle.</li>
+</ul>
+<h2>Checklist</h2>
+<ul>
+<li><code>verify_jwt = false</code> only on the webhook function, and the signature check is the first thing the handler does</li>
+<li>Manifest is <code>id:[data.id];request-id:[x-request-id];ts:[ts];</code>, built from the raw values, with missing pairs omitted</li>
+<li>HMAC-SHA256 with the application's secret key, hex-encoded, compared in constant time</li>
+<li><code>401</code> on any failure, <code>200</code> or <code>201</code> within 22 seconds on success</li>
+<li>Payment fetched from the API; unlock only on <code>approved</code>, after matching order, amount and currency</li>
+<li>Idempotent processing keyed by payment id</li>
+<li>Secret and access token stored as Supabase secrets, never in the frontend, never in logs</li>
+</ul>
+<h2>A note on replay protection</h2>
+<p>The official SDK can optionally reject notifications whose <code>ts</code> is too far from the current time (a <code>toleranceSeconds</code> option) and treats <code>ts</code> as seconds. The two <code>ts</code> examples on Mercado Pago's documentation pages have different magnitudes (<code>1704908010</code> and <code>1742505638683</code>), so confirm the unit your own notifications use before you turn a time window on. Idempotent processing plus the API lookup in Step 4 already limit what a replayed notification can do.</p>
+<h2>Sources</h2>
+<p>All links were opened on <strong>December 11, 2026</strong> and returned HTTP 200.</p>
+<ul>
+<li>Mercado Pago Developers, Webhooks (ES): <a href="https://www.mercadopago.com.ar/developers/es/docs/your-integrations/notifications/webhooks" rel="noopener">https://www.mercadopago.com.ar/developers/es/docs/your-integrations/notifications/webhooks</a></li>
+<li>Mercado Pago Developers, Webhooks (EN): <a href="https://www.mercadopago.com.ar/developers/en/docs/your-integrations/notifications/webhooks" rel="noopener">https://www.mercadopago.com.ar/developers/en/docs/your-integrations/notifications/webhooks</a></li>
+<li>Mercado Pago Developers, Checkout Pro payment notifications (includes a full example request with <code>x-signature</code> and <code>x-request-id</code>): <a href="https://www.mercadopago.com.ar/developers/es/docs/checkout-pro/payment-notifications" rel="noopener">https://www.mercadopago.com.ar/developers/es/docs/checkout-pro/payment-notifications</a></li>
+<li>Mercado Pago Developers, Get payment (API reference): <a href="https://www.mercadopago.com.ar/developers/en/reference/payments/_payments_id/get" rel="noopener">https://www.mercadopago.com.ar/developers/en/reference/payments/_payments_id/get</a></li>
+<li>Mercado Pago official Node.js SDK, webhook signature validator (source): <a href="https://github.com/mercadopago/sdk-nodejs/blob/master/src/utils/webhook/index.ts" rel="noopener">https://github.com/mercadopago/sdk-nodejs/blob/master/src/utils/webhook/index.ts</a></li>
+<li>Mercado Pago official Node.js SDK, "Validate and process webhooks": <a href="https://github.com/mercadopago/sdk-nodejs/blob/master/docs/webhooks.md" rel="noopener">https://github.com/mercadopago/sdk-nodejs/blob/master/docs/webhooks.md</a></li>
+<li>Supabase, Edge Functions overview: <a href="https://supabase.com/docs/guides/functions" rel="noopener">https://supabase.com/docs/guides/functions</a></li>
+<li>Supabase, Function configuration (<code>verify_jwt</code>): <a href="https://supabase.com/docs/guides/functions/function-configuration" rel="noopener">https://supabase.com/docs/guides/functions/function-configuration</a></li>
+<li>Supabase, Environment variables and secrets: <a href="https://supabase.com/docs/guides/functions/secrets" rel="noopener">https://supabase.com/docs/guides/functions/secrets</a></li>
+<li>Supabase, Handling Stripe Webhooks (webhook pattern with <code>withSupabase</code>): <a href="https://supabase.com/docs/guides/functions/examples/stripe-webhooks" rel="noopener">https://supabase.com/docs/guides/functions/examples/stripe-webhooks</a></li>
+</ul>
+<p><em>Spanish version of this guide: <a href="@BASE@/blog/webhooks-mercado-pago-supabase/" hreflang="es-419" lang="es-419">Webhooks de Mercado Pago con Supabase Edge Functions</a>.</em></p>
+<p class="muted">Written by the LaunchLatam team.</p>
+"""
+POST_FAQ["mercado-pago-webhooks-supabase"] = [
+ ("Can I activate a plan when the buyer returns to the thank-you page?", "No. Anyone can open that URL. The source of truth is the webhook with a validated x-signature, followed by a lookup of the payment in the Mercado Pago API: access is unlocked only if the status is approved."),
+ ("How do I validate x-signature in an Edge Function without the SDK?", "Extract ts and v1 from the header, build the manifest id:[data.id];request-id:[x-request-id];ts:[ts];, compute a hex HMAC-SHA256 with your secret and compare it to v1 in constant time. If they do not match, respond 401. If data.id or x-request-id is missing, that part is left out of the manifest."),
+ ("What happens if I do not respond 200 in time?", "Mercado Pago waits 22 seconds. Without a 200 or 201 it retries every 15 minutes; after the third attempt the interval is extended, but deliveries continue. Your function must be idempotent so a repeated notification does not activate an order twice."),
+]
+
 # Portuguese citable answers for Spanish-only articles (PT blog lists them as ES).
 POST_FAQ_PT = {
 "service-role-expuesta-supabase": [

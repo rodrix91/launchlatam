@@ -16,7 +16,7 @@ P = {
   title="¿Qué plan de LaunchLatam te conviene? Precios claros y test de 30 segundos",
   desc="Compará Fix Pack (USD 29), Lanzamiento (149 a 499) y Mantenimiento (29 o 79 cada 30 días). Respondé 4 preguntas y te decimos cuál conviene, con plazos y reembolsos claros.",
   kick="Planes y precios", h1="¿Qué plan te conviene? <em>Respondé 4 preguntas.</em>",
-  lede="Sin llamadas ni formularios largos: elegís, ves el precio final en USD y pagás en Whop con tarjeta, Mercado Pago, Pix u OXXO según tu país.",
+  lede="Sin llamadas ni formularios largos: elegís, ves los precios en USD (más los impuestos aplicables según tu país) y pagás en Whop con tarjeta, Mercado Pago, Pix u OXXO según tu país.",
   q=[("stage","¿En qué punto está tu app?",[("fix","Funciona, pero no sé si es segura"),("launch","Quiero empezar a cobrar"),("maint","Ya está en producción y quiero mantenerla")]),
      ("countries","¿En cuántos países vas a cobrar?",[("1","En 1 país"),("3","En 2 o 3 países"),("0","Todavía no sé")]),
      ("scan","¿Hiciste el escaneo gratis?",[("bad","Sí, y encontró fallas"),("ok","Sí, y salió bien"),("none","Todavía no, o mi repo es privado")]),
@@ -41,7 +41,7 @@ P = {
   faq_h="Preguntas frecuentes, según lo que necesitás",
   faq=[("Antes de comprar",[("¿Cuál es la diferencia entre el Fix Pack y un Lanzamiento?","El Fix Pack (USD 29) corrige hasta 5 fallas críticas de seguridad que encuentra el escaneo. Un Lanzamiento (USD 149 a 499) suma cobros locales, páginas legales y el deploy, para que tu app pueda cobrar."),
                             ("¿Necesito hacer el escaneo antes de pagar?","No es obligatorio, pero conviene: es gratis, tarda unos minutos y te muestra qué falla. Si tu repo es privado, podés comprar igual y te pedimos acceso de lectura."),
-                            ("¿Los precios incluyen todo?","Sí. Son precios finales en USD, de pago único o cada 30 días según el plan. Whop puede convertir a tu moneda según el medio de pago.")]),
+                            ("¿Los precios incluyen todo?","Los precios están en USD, de pago único o cada 30 días según el plan, más los impuestos aplicables según tu país. Whop calcula los impuestos y puede convertir a tu moneda según el medio de pago; el total se muestra en el checkout antes de pagar.")]),
        ("Seguridad y datos",[("¿Me van a pedir contraseñas o la clave service_role?","No. Trabajamos con acceso de lectura a tu repositorio como colaborador en GitHub y todo cambio llega como pull request."),
                              ("¿Qué hacen con mi código?","El escaneo de repos corre en tu navegador y no recibimos tu código. Para el trabajo pago leemos tu repo solo con el acceso que vos das y podés revocarlo cuando quieras.")]),
        ("Pagos, plazos y reembolsos",[("¿Cómo pago desde Bolivia, Argentina, Paraguay u otro país?","El pago es en Whop, que acepta tarjeta y, según tu país, Mercado Pago, Pix, OXXO y otros medios."),
@@ -55,7 +55,7 @@ P = {
   title="Qual plano do LaunchLatam é para você? Preços claros e teste de 30 segundos",
   desc="Compare Fix Pack (US$29), Lançamento (149 a 499) e Manutenção (29 ou 79 a cada 30 dias). Responda 4 perguntas e indicamos o plano, com prazos e reembolsos claros.",
   kick="Planos e preços", h1="Qual plano é para você? <em>Responda 4 perguntas.</em>",
-  lede="Sem ligações nem formulários longos: você escolhe, vê o preço final em USD e paga na Whop com cartão, Pix, Mercado Pago ou OXXO conforme o seu país.",
+  lede="Sem ligações nem formulários longos: você escolhe, vê os preços em USD (mais os impostos aplicáveis conforme o seu país) e paga na Whop com cartão, Pix, Mercado Pago ou OXXO conforme o seu país.",
   q=[("stage","Em que ponto está o seu app?",[("fix","Funciona, mas não sei se é seguro"),("launch","Quero começar a cobrar"),("maint","Já está em produção e quero manter")]),
      ("countries","Em quantos países você vai cobrar?",[("1","Em 1 país"),("3","Em 2 ou 3 países"),("0","Ainda não sei")]),
      ("scan","Você fez o scan grátis?",[("bad","Sim, e encontrou falhas"),("ok","Sim, e passou"),("none","Ainda não, ou meu repo é privado")]),
@@ -80,7 +80,7 @@ P = {
   faq_h="Perguntas frequentes, conforme o que você precisa",
   faq=[("Antes de comprar",[("Qual a diferença entre o Fix Pack e um Lançamento?","O Fix Pack (US$29) corrige até 5 falhas críticas de segurança encontradas pelo scan. Um Lançamento (US$149 a 499) soma pagamentos locais, páginas legais e o deploy, para seu app poder cobrar."),
                             ("Preciso fazer o scan antes de pagar?","Não é obrigatório, mas vale a pena: é grátis, leva poucos minutos e mostra o que falha. Se seu repo é privado, pode comprar mesmo assim e pedimos acesso de leitura."),
-                            ("Os preços incluem tudo?","Sim. São preços finais em USD, pagamento único ou a cada 30 dias conforme o plano. A Whop pode converter para a sua moeda conforme o meio de pagamento.")]),
+                            ("Os preços incluem tudo?","Os preços são em USD, pagamento único ou a cada 30 dias conforme o plano, mais os impostos aplicáveis conforme o seu país. A Whop calcula os impostos e pode converter para a sua moeda conforme o meio de pagamento; o total aparece no checkout antes de pagar.")]),
        ("Segurança e dados",[("Vocês vão pedir senhas ou a chave service_role?","Não. Trabalhamos com acesso de leitura ao seu repositório como colaborador no GitHub e toda mudança chega como pull request."),
                              ("O que vocês fazem com o meu código?","O scan de repos roda no seu navegador e não recebemos seu código. No trabalho pago lemos seu repo só com o acesso que você der, e você pode revogá-lo quando quiser.")]),
        ("Pagamentos, prazos e reembolsos",[("Como pago do Brasil ou de outro país?","O pagamento é na Whop, que aceita cartão e, conforme o país, Pix, Mercado Pago, OXXO e outros meios."),
@@ -94,7 +94,7 @@ P = {
   title="Which LaunchLatam plan fits you? Clear prices and a 30-second quiz",
   desc="Compare Fix Pack ($29), Launch ($149 to $499) and Maintenance ($29 or $79 every 30 days). Answer 4 questions and get a recommendation, with clear delivery times and refunds.",
   kick="Plans and pricing", h1="Which plan fits you? <em>Answer 4 questions.</em>",
-  lede="No calls, no long forms: pick a plan, see the final USD price and pay on Whop by card, Mercado Pago, Pix or OXXO depending on your country.",
+  lede="No calls, no long forms: pick a plan, see the prices in USD (plus applicable taxes depending on your country) and pay on Whop by card, Mercado Pago, Pix or OXXO depending on your country.",
   q=[("stage","Where is your app today?",[("fix","It works, but I don't know if it's safe"),("launch","I want to start charging"),("maint","It's in production and I want to maintain it")]),
      ("countries","How many countries will you charge in?",[("1","1 country"),("3","2 or 3 countries"),("0","Not sure yet")]),
      ("scan","Did you run the free scan?",[("bad","Yes, and it found issues"),("ok","Yes, and it passed"),("none","Not yet, or my repo is private")]),
@@ -119,7 +119,7 @@ P = {
   faq_h="FAQ, by what you need",
   faq=[("Before buying",[("What's the difference between the Fix Pack and a Launch?","The Fix Pack ($29) fixes up to 5 critical security issues found by the scan. A Launch ($149 to $499) adds local payments, legal pages and deployment so your app can charge."),
                          ("Do I need to run the scan before paying?","It's not required, but it helps: it's free, takes a few minutes and shows what fails. If your repo is private you can still buy and we'll ask for read access."),
-                         ("Do prices include everything?","Yes. They are final USD prices, one-time or every 30 days depending on the plan. Whop may convert to your currency depending on the payment method.")]),
+                         ("Do prices include everything?","Prices are in USD, one-time or every 30 days depending on the plan, plus applicable taxes depending on your country. Whop calculates taxes and may convert to your currency depending on the payment method; the total is shown at checkout before you pay.")]),
        ("Security and data",[("Will you ask for passwords or the service_role key?","No. We work with read access to your repository as a GitHub collaborator, and every change arrives as a pull request."),
                              ("What do you do with my code?","The repo scan runs in your browser and we never receive your code. For paid work we read your repo only with the access you grant, and you can revoke it anytime.")]),
        ("Payments, timing and refunds",[("How do I pay from Latin America?","Payment is on Whop, which takes cards and, depending on your country, Mercado Pago, Pix, OXXO and more."),
@@ -228,7 +228,7 @@ def plans_page(lang, C, W, BASE, MAIL, page):
     body = (f'<div class="wrap" style="padding:3rem 0 1rem"><p class="mono kicker">{esc(p["kick"])}</p><h1>{p["h1"]}</h1><p class="lede">{esc(p["lede"])}</p></div>'
             f'<section id="test" style="background:var(--arena-2)"><div class="wrap" style="max-width:860px"><form id="plan-quiz" class="quiz" data-plan=\'{esc(json.dumps(data, ensure_ascii=False))}\'>{qs}'
             f'<button class="btn a" type="submit">{esc(p["go"])} →</button></form><div id="plan-rec" class="report" hidden tabindex="-1"></div>{lead}</div></section>'
-            f'<section id="precios"><div class="wrap"><h2>{ {"es":"Todos los planes, con precio final en USD","pt":"Todos os planos, com preço final em USD","en":"All plans, with final USD prices"}[lang] }</h2><div class="plans-wrap"><table class="plans"><thead><tr>' + "".join(f'<th scope="col">{esc(h)}</th>' for h in p["th"]) + f'<th scope="col"><span class="vh">CTA</span></th></tr></thead><tbody>{table}</tbody></table></div>'
+            f'<section id="precios"><div class="wrap"><h2>{ {"es":"Todos los planes: precios en USD, más impuestos aplicables según tu país","pt":"Todos os planos: preços em USD, mais impostos aplicáveis conforme o país","en":"All plans: prices in USD, plus applicable taxes depending on your country"}[lang] }</h2><div class="plans-wrap"><table class="plans"><thead><tr>' + "".join(f'<th scope="col">{esc(h)}</th>' for h in p["th"]) + f'<th scope="col"><span class="vh">CTA</span></th></tr></thead><tbody>{table}</tbody></table></div>'
             f'<p class="muted">{esc(p["terms"])} <a href="{BASE}{REFUND[lang]}">{esc(p["terms_link"])}</a> · <a href="{BASE}{TRUST_ALTS[lang]}">{esc(p["trust_cta"])}</a></p></div></section>'
             f'<section id="checklist" style="background:var(--arena-2)"><div class="wrap" style="max-width:860px"><h2>{esc(p["ck_h"])}</h2><ol class="checklist">{ck}</ol></div></section>'
             f'<section id="faq"><div class="wrap" style="max-width:860px"><h2>{esc(p["faq_h"])}</h2>{faq_html}</div></section>')
